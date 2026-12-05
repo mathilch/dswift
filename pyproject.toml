@@ -1,0 +1,28 @@
+[project]
+name = "dswift"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "mathi", email = "mathiaslucht6@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "grpcio>=1.86.0",
+    "protobuf>=7.36.2",
+]
+
+[project.scripts]
+dswift = "dswift:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "grpcio-tools>=1.86.0",
+]
+
+[tool.pyright]
+exclude = [".venv", "tendermint", "gogoproto"]
