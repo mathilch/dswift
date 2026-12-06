@@ -150,6 +150,21 @@ def test_payload_before_commit_is_refused_for_retry(bank_b: Bank) -> None:
     assert bank_b.payment(p.payment_id) is None
 
 
+def test_early_payload_is_refused_before_decrypting(bank_b: Bank) -> None:
+    """Not committed yet: refused for retry without touching the ciphertext (garbage here)."""
+    with pytest.raises(NotYetCommitted):
+        asyncio.run(bank_b.engine.receive("BANKA", uuid.uuid4().bytes, b"not a ciphertext"))
+
+
+def test_repeated_delivery_is_acknowledged_without_redoing_it(bank_b: Bank) -> None:
+    p = payload_from_a()
+    commit_on_chain(bank_b, p)
+    asyncio.run(bank_b.engine.receive("BANKA", p.payment_id, p.sealed))
+    asyncio.run(bank_b.engine.receive("BANKA", p.payment_id, b"not a ciphertext"))  # no error: already stored
+    stored = bank_b.payment(p.payment_id)
+    assert stored is not None and stored.amount == 250
+
+
 def test_matching_payload_is_stored(bank_b: Bank) -> None:
     p = payload_from_a()
     commit_on_chain(bank_b, p)
@@ -234,6 +249,22 @@ def test_slow_commit_is_not_resubmitted(bank_a: Bank) -> None:
         await asyncio.sleep(0)
     asyncio.run(go())
     assert len(bank_a.chain.submitted) == 1
+
+
+def attempts(bank: Bank) -> int:
+    with bank.store.transaction() as tx:
+        [delivery] = tx.deliveries()
+    return delivery.attempts
+
+
+def test_payload_is_delivered_only_once_committed(bank_a: Bank) -> None:
+    """Before the commit is on-chain the receiver could only refuse it, so it isn't even tried."""
+    pid = send_from_alice(bank_a)
+    asyncio.run(bank_a.engine.reconcile_once())
+    assert attempts(bank_a) == 0  # still CREATED
+    bank_a.apply(signed(A, PaymentCommit(payment_id=pid, to_bank="BANKB", commitment=bytes(32))))
+    asyncio.run(bank_a.engine.reconcile_once())
+    assert attempts(bank_a) == 1  # PENDING: tried (BANKB's address doesn't resolve in tests)
 
 
 def test_landed_commit_is_not_resubmitted(bank_a: Bank) -> None:

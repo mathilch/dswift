@@ -11,3 +11,4 @@ wheels/
 keys/
 localnet/
 localnet-faults/
+localnet-load/

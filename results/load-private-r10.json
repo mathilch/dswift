@@ -1,0 +1,58 @@
+{
+  "config": {
+    "kind": "private",
+    "rate": 10.0,
+    "duration": 30.0,
+    "accounts": 5,
+    "seed": 1,
+    "drain": 120.0
+  },
+  "sent": 310,
+  "offered_per_s": 10.33,
+  "outcomes": {
+    "accepted": 310
+  },
+  "throughput_per_s": 10.19,
+  "latency_commit_s": {
+    "p50": 0.95,
+    "p95": 1.562,
+    "p99": 1.631,
+    "mean": 0.956,
+    "max": 1.691
+  },
+  "latency_accept_s": {
+    "p50": 2.276,
+    "p95": 2.875,
+    "p99": 2.957,
+    "mean": 2.276,
+    "max": 3.033
+  },
+  "latency_http_s": {
+    "p50": 0.01,
+    "p95": 0.024,
+    "p99": 0.028,
+    "mean": 0.012,
+    "max": 0.048
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 25.0,
+    "p95": 35.0,
+    "p99": 36.0,
+    "mean": 24.84,
+    "max": 36.0
+  },
+  "block_interval_s": {
+    "p50": 1.311,
+    "p95": 1.365,
+    "p99": 1.387,
+    "mean": 1.32,
+    "max": 1.387
+  },
+  "tx_results": {
+    "PaymentAck:OK": 310,
+    "PaymentCommit:OK": 310,
+    "PostAuditRoot:OK": 1
+  },
+  "generator_worst_lag_s": 0.003
+}

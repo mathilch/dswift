@@ -1,0 +1,83 @@
+{
+  "config": {
+    "kind": "public",
+    "rate": 100.0,
+    "duration": 30.0,
+    "accounts": 5,
+    "seed": 1,
+    "drain": 120.0
+  },
+  "valid": false,
+  "sent": 3091,
+  "offered_per_s": 101.76,
+  "outcomes": {
+    "accepted": 3091
+  },
+  "throughput_per_s": 103.4,
+  "latency_commit_s": {
+    "p50": 1.493,
+    "p95": 2.629,
+    "p99": 3.241,
+    "mean": 1.535,
+    "max": 3.442
+  },
+  "latency_accept_s": {
+    "p50": 1.493,
+    "p95": 2.629,
+    "p99": 3.241,
+    "mean": 1.535,
+    "max": 3.442
+  },
+  "latency_http_s": {
+    "p50": 2.061,
+    "p95": 3.239,
+    "p99": 3.739,
+    "mean": 2.119,
+    "max": 3.921
+  },
+  "blocks": 22,
+  "txs_per_block": {
+    "p50": 113.0,
+    "p95": 360.0,
+    "p99": 388.0,
+    "mean": 140.545,
+    "max": 388.0
+  },
+  "block_interval_s": {
+    "p50": 1.394,
+    "p95": 1.644,
+    "p99": 2.203,
+    "mean": 1.458,
+    "max": 2.203
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 1,
+    "PublicPayment:OK": 3091
+  },
+  "generator_worst_lag_s": 3.721,
+  "cpu_while_sending": {
+    "app0": 0.08,
+    "app1": 0.08,
+    "app2": 0.08,
+    "app3": 0.08,
+    "app4": 0.08,
+    "bank0": 0.12,
+    "bank1": 0.11,
+    "bank2": 0.12,
+    "bank3": 0.11,
+    "node0": 0.12,
+    "node1": 0.12,
+    "node2": 0.12,
+    "node3": 0.12,
+    "node4": 0.11,
+    "generator": 0.73
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}

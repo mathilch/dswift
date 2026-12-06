@@ -17,6 +17,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import signal
 import socket
 import subprocess
@@ -135,6 +136,20 @@ class Net:
         self.start(*(f"node{i}" for i in range(localnet.NODES)))
         wait_for("first blocks", lambda: self.height(0) >= 2, 30)
         self.start(*(f"bank{i}" for i in range(len(BANKS))))
+
+    def cpu_seconds(self) -> dict[str, float]:
+        """CPU time (user + system, all threads) used so far by each running process, from
+        /proc (Linux). Sample twice and divide the difference by the wall time for utilization."""
+        tick = os.sysconf("SC_CLK_TCK")
+        usage: dict[str, float] = {}
+        for name, proc in self._procs.items():
+            try:
+                stat = Path(f"/proc/{proc.pid}/stat").read_text()
+            except OSError:
+                continue
+            rest = stat.rsplit(")", 1)[1].split()  # after "pid (comm)": rest[0] is field 3 (state)
+            usage[name] = (int(rest[11]) + int(rest[12])) / tick  # fields 14 (utime) and 15 (stime)
+        return usage
 
     def stop_all(self) -> None:
         """Graceful stop (SIGTERM), SIGKILL for anything still running after 5 s."""

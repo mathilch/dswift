@@ -82,6 +82,7 @@ class ChainClient:
         self._waiters: dict[bytes, asyncio.Future[TxResult]] = {}  # tx hash -> its block result
         self._tracker: asyncio.Task[None] | None = None
         self._scanned = 0                 # the tracker has looked at every block up to here
+        self._enc_keys: dict[str, bytes] = {}  # bank ID -> X25519 key (membership is fixed in genesis)
 
     async def aclose(self) -> None:
         """Stop the block tracker and close the HTTP connection to the node (on shutdown)."""
@@ -108,11 +109,17 @@ class ChainClient:
         return cast(dict[str, object], info)
 
     async def enc_pubkey(self, bank_id: str) -> bytes:
-        """A bank's X25519 key, from consensus state rather than local config."""
+        """A bank's X25519 key, from consensus state rather than local config. Cached: membership
+        and keys are fixed in genesis. (With governance or key rotation, the cache would have to
+        follow the chain.)"""
+        cached = self._enc_keys.get(bank_id)
+        if cached is not None:
+            return cached
         key = (await self.bank_info(bank_id)).get("enc_pubkey")
         if not isinstance(key, str):
             raise ChainError(f"no encryption key for {bank_id!r}")
-        return bytes.fromhex(key)
+        self._enc_keys[bank_id] = bytes.fromhex(key)
+        return self._enc_keys[bank_id]
 
     async def payment(self, payment_id: bytes) -> ChainPayment | None:
         """A payment's on-chain record, or None if it isn't committed (yet)."""
@@ -159,15 +166,22 @@ class ChainClient:
             result = await asyncio.wait_for(asyncio.shield(waiter), self._timeout)
         except TimeoutError:
             self._waiters.pop(tx_hash, None)
-            self._stale = True  # it may have been dropped, leaving a gap in our nonces
+            self._mark_stale("a tx was not in a block within the timeout")  # it may have been dropped, leaving a gap in our nonces
             return TxResult(ok=False, code=None, height=None, log=f"not in a block after {self._timeout:.0f} s")
         finally:
             self._in_flight -= 1
             if self._in_flight == 0:
                 self._idle.set()
         if result.code == Code.BAD_NONCE:
-            self._stale = True
+            self._mark_stale("BAD_NONCE in a block")
         return result
+
+    def _mark_stale(self, reason: str) -> None:
+        """The nonce counter may be wrong: the next submission waits for in-flight txs, then
+        re-reads the nonce from the chain. Logged, because that wait stalls all our submissions."""
+        if not self._stale:
+            log.warning("nonce counter stale (%s); resyncing after %d in-flight txs", reason, self._in_flight)
+        self._stale = True
 
     async def _broadcast(self, tx: bytes) -> TxResult | None:
         """Hand the tx to our node's mempool (runs CheckTx only). None if it is in the mempool now;
@@ -175,7 +189,7 @@ class ChainClient:
         try:
             resp: object = (await self._http.get("/broadcast_tx_sync", params={"tx": "0x" + tx.hex()})).json()
         except httpx.HTTPError as e:
-            self._stale = True  # we can't tell whether the node got it
+            self._mark_stale("node unreachable during broadcast")  # we can't tell whether the node got it
             return TxResult(ok=False, code=None, height=None, log=f"node unreachable: {e}")
         error = field(resp, "error")
         if error is not None:
@@ -186,7 +200,7 @@ class ChainClient:
         if code in (0, None):
             return None
         if code == Code.BAD_NONCE:
-            self._stale = True
+            self._mark_stale("BAD_NONCE at CheckTx")
         return TxResult(ok=False, code=code if isinstance(code, int) else None, height=None,
                         log=str(field(resp, "result", "log")))
 

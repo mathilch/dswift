@@ -17,6 +17,7 @@ Payment lifecycle, receiver side: RECEIVED -> ACCEPTED (customer credited) -> SE
 """
 import asyncio
 import base64
+import contextlib
 import logging
 import uuid
 from collections.abc import Coroutine, Mapping
@@ -29,7 +30,7 @@ import httpx
 from dswift.bank import ledger
 from dswift.bank.chain_client import ChainPayment, Cosigner, TxResult, field
 from dswift.bank.ledger import LedgerError
-from dswift.bank.store import Direction, LocalStatus, Store, StoredPayment, Tx
+from dswift.bank.store import Delivery, Direction, LocalStatus, Store, StoredPayment, Tx
 from dswift.bank.watcher import Block, PaymentExpired
 from dswift.chain.rules import Code
 from dswift.core import crypto, pacs008
@@ -45,7 +46,8 @@ from dswift.core.tx import (
     encode_tx,
 )
 
-RECONCILE_INTERVAL = 0.5  # seconds between retry passes
+RECONCILE_INTERVAL = 0.5  # seconds between retry passes (sooner when one of our commits lands)
+DELIVERY_CONCURRENCY = 32  # payloads being posted to other banks at once
 CURRENCY = "EUR"
 log = logging.getLogger("dswift.payments")
 
@@ -105,6 +107,7 @@ class PaymentEngine:
         self._committing: set[bytes] = set()
         self._answering: set[bytes] = set()
         self._background: set[asyncio.Task[None]] = set()  # keeps first-attempt tasks alive
+        self._wake = asyncio.Event()  # set when one of our commits lands: deliver without waiting
 
     async def aclose(self) -> None:
         """Stop first attempts still running and close the HTTP client used to talk to other banks."""
@@ -148,7 +151,7 @@ class PaymentEngine:
             tx.enqueue_delivery(uetr.bytes, to_bank, crypto.seal_payload(receiver_key, uetr.bytes, salt, payload))
         # First attempt now, in the background: the customer gets an answer without waiting for a
         # block (or for a halted chain). The reconcile loop retries if this attempt fails.
-        self._spawn(self._submit_commit(uetr.bytes))
+        self._spawn(self._submit_commit(uetr.bytes, first=True))
         return uetr.bytes
 
     def _spawn(self, step: Coroutine[None, None, None]) -> None:
@@ -157,25 +160,26 @@ class PaymentEngine:
         self._background.add(task)
         task.add_done_callback(self._background.discard)
 
-    async def _submit_commit(self, payment_id: bytes) -> None:
+    async def _submit_commit(self, payment_id: bytes, first: bool = False) -> None:
         """Put a CREATED payment's commitment on-chain. Idempotent; skipped while an earlier
-        attempt is still in flight."""
+        attempt is still in flight. `first`: the attempt right after creation, which can't have
+        landed yet, so it skips asking the chain."""
         if payment_id in self._committing:
             return
         self._committing.add(payment_id)
         try:
-            await self._commit_once(payment_id)
+            await self._commit_once(payment_id, first)
         finally:
             self._committing.discard(payment_id)
 
-    async def _commit_once(self, payment_id: bytes) -> None:
+    async def _commit_once(self, payment_id: bytes, first: bool) -> None:
         """One attempt at _submit_commit: submit, then refund if the chain rejects it for good."""
         with self._store.transaction() as tx:
             p = tx.get_payment(payment_id)
         if p is None or p.status is not LocalStatus.CREATED:
             return
-        if await self._chain.payment(payment_id) is not None:
-            return  # landed already; the watcher just hasn't moved it to PENDING yet
+        if not first and await self._chain.payment(payment_id) is not None:
+            return  # a retry: it landed already, the watcher just hasn't moved it to PENDING yet
         result = await self._chain.submit(PaymentCommit(
             payment_id=payment_id, to_bank=p.counterparty, commitment=crypto.commit(p.salt, p.payload)))
         if result.ok or result.code == Code.DUPLICATE_PAYMENT or result.code in _TRANSIENT:
@@ -189,21 +193,33 @@ class PaymentEngine:
         log.warning("payment %s rejected by the chain (%s); refunded %s", uetr_str(payment_id), result.log, p.local_account)
 
     async def _deliver(self) -> None:
-        """Send queued sealed payloads to their receivers until each is acknowledged with 200."""
+        """Post queued sealed payloads to their receivers, concurrently, once their commitment is
+        on-chain (PENDING: our watcher has seen it). Earlier, the receiver could only refuse them
+        (409). Undelivered ones are retried on later passes; outcomes are written in one transaction."""
         with self._store.transaction() as tx:
-            deliveries = tx.deliveries()
-        for d in deliveries:
-            try:
-                resp = await self._http.post(f"{self._url(d.receiver)}/payloads", json={
-                    "sender": self.bank_id, "payment_id": uetr_str(d.payment_id),
-                    "sealed": base64.b64encode(d.sealed).decode()})
-                delivered = resp.status_code == 200
-                if not delivered and resp.status_code != 409:  # 409 = commit not on-chain yet: normal
-                    log.warning("delivery of %s to %s refused: %s", uetr_str(d.payment_id), d.receiver, resp.text)
-            except httpx.HTTPError as e:
-                delivered = False
-                log.info("delivery of %s to %s failed (%s); will retry", uetr_str(d.payment_id), d.receiver, e)
-            with self._store.transaction() as tx:
+            ready = [d for d in tx.deliveries()
+                     if (p := tx.get_payment(d.payment_id)) is not None and p.status is LocalStatus.PENDING]
+        if not ready:
+            return
+        limit = asyncio.Semaphore(DELIVERY_CONCURRENCY)
+
+        async def post(d: Delivery) -> bool:
+            """One delivery attempt; True if the receiver stored it (200)."""
+            async with limit:
+                try:
+                    resp = await self._http.post(f"{self._url(d.receiver)}/payloads", json={
+                        "sender": self.bank_id, "payment_id": uetr_str(d.payment_id),
+                        "sealed": base64.b64encode(d.sealed).decode()})
+                except httpx.HTTPError as e:
+                    log.info("delivery of %s to %s failed (%s); will retry", uetr_str(d.payment_id), d.receiver, e)
+                    return False
+            if resp.status_code not in (200, 409):  # 409: the receiver's node hasn't seen the commit yet
+                log.warning("delivery of %s to %s refused: %s", uetr_str(d.payment_id), d.receiver, resp.text)
+            return resp.status_code == 200
+
+        outcomes = await asyncio.gather(*(post(d) for d in ready))
+        with self._store.transaction() as tx:
+            for d, delivered in zip(ready, outcomes, strict=True):
                 if delivered:
                     tx.mark_delivered(d.payment_id)
                 else:
@@ -213,18 +229,23 @@ class PaymentEngine:
 
     async def receive(self, sender: str, payment_id: bytes, sealed: bytes) -> None:
         """A payload from another bank. Stored only if it matches the commitment that the sender
-        signed on-chain, so a third party can't plant a fake payload for a real payment."""
+        signed on-chain, so a third party can't plant a fake payload for a real payment.
+        Cheap checks first: a repeat of a payload we already stored is acknowledged at once, and one
+        that arrives before its commitment is refused (409) before any decryption work."""
+        with self._store.transaction() as tx:
+            if tx.get_payment(payment_id) is not None:
+                return  # already stored: the sender just didn't see our 200
+        on_chain = await self._chain.payment(payment_id)
+        if on_chain is None:
+            raise NotYetCommitted("commitment not on-chain yet")
+        if on_chain.sender != sender or on_chain.receiver != self.bank_id:
+            raise PaymentError("on-chain payment is between different banks")
         opened = crypto.open_payload(self._keys.enc_key, payment_id, sealed)  # DecryptionError
         ct = pacs008.parse(opened.payload)                                     # Pacs008Error
         if ct.payment_id != payment_id:
             raise PaymentError("UETR in the payload doesn't match the payment ID")
         if ct.debtor_bank != sender or ct.creditor_bank != self.bank_id:
             raise PaymentError("payload names different banks than the delivery")
-        on_chain = await self._chain.payment(payment_id)
-        if on_chain is None:
-            raise NotYetCommitted("commitment not on-chain yet")
-        if on_chain.sender != sender or on_chain.receiver != self.bank_id:
-            raise PaymentError("on-chain payment is between different banks")
         if not crypto.verify_commitment(on_chain.commitment, opened.salt, opened.payload):
             raise PaymentError("payload doesn't match the on-chain commitment")
         with self._store.transaction() as tx:
@@ -234,30 +255,32 @@ class PaymentEngine:
                 payload=opened.payload, status=LocalStatus.RECEIVED)):
                 log.info("received payment %s: %d from %s for %s", uetr_str(payment_id), ct.amount, sender,
                          ct.creditor_account)
-        self._spawn(self._answer(payment_id))  # first attempt now; the reconcile loop retries
+        self._spawn(self._answer(payment_id, first=True))  # first attempt now; the reconcile loop retries
 
-    async def _answer(self, payment_id: bytes) -> None:
+    async def _answer(self, payment_id: bytes, first: bool = False) -> None:
         """Accept or reject a verified incoming payment on-chain. The customer is credited only when
         the watcher sees our accepting PaymentAck in a block. Skipped while an earlier answer is in
-        flight."""
+        flight. `first`: the attempt right after receive(), which just read the payment from the
+        chain, so it skips asking again (if it expired meanwhile, the ack fails harmlessly)."""
         if payment_id in self._answering:
             return
         self._answering.add(payment_id)
         try:
-            await self._answer_once(payment_id)
+            await self._answer_once(payment_id, first)
         finally:
             self._answering.discard(payment_id)
 
-    async def _answer_once(self, payment_id: bytes) -> None:
+    async def _answer_once(self, payment_id: bytes, first: bool) -> None:
         """One attempt at _answer."""
         with self._store.transaction() as tx:
             p = tx.get_payment(payment_id)
             if p is None or p.status is not LocalStatus.RECEIVED:
                 return
             creditor_exists = tx.get_account(p.local_account) is not None
-        on_chain = await self._chain.payment(payment_id)
-        if on_chain is None or on_chain.status != "pending":
-            return  # already answered or expired; the watcher records the outcome
+        if not first:
+            on_chain = await self._chain.payment(payment_id)
+            if on_chain is None or on_chain.status != "pending":
+                return  # already answered or expired; the watcher records the outcome
         result = await self._chain.submit(PaymentAck(
             payment_id=payment_id, accepted=creditor_exists,
             reason="" if creditor_exists else "creditor account not found"))
@@ -291,6 +314,7 @@ class PaymentEngine:
                                     block.height, creditor, amount, signed.signer)
                 case PaymentCommit(payment_id=pid) if signed.signer == self.bank_id:
                     self._transition(tx, pid, {LocalStatus.CREATED}, LocalStatus.PENDING)
+                    self._wake.set()  # its payload can be delivered now
                 case PaymentAck(payment_id=pid, accepted=accepted):
                     self._on_ack(tx, pid, signed.signer, accepted)
                 case Settle(payer=payer, payee=payee, payment_ids=ids) if self.bank_id in (payer, payee):
@@ -433,8 +457,10 @@ class PaymentEngine:
     async def run(self) -> None:
         """Forever: finish whatever is unfinished (after a crash, after a network error, ...)."""
         while True:
+            self._wake.clear()  # cleared before the pass, so a commit landing during it triggers the next
             try:
                 await self.reconcile_once()
             except Exception:
                 log.exception("reconcile pass failed; retrying")
-            await asyncio.sleep(RECONCILE_INTERVAL)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._wake.wait(), RECONCILE_INTERVAL)
