@@ -1,0 +1,86 @@
+"""Create a local dswift network: 4 validator nodes (one per bank) + 1 observer node.
+
+Run from the project root:  uv run python -m dswift.localnet
+Node i uses ports p2p 26656+10i, rpc 26657+10i, app 26658+10i. The last node is the observer.
+"""
+import shutil
+import subprocess
+from pathlib import Path
+
+from dswift import keys
+
+ROOT = Path("localnet")
+VALIDATORS = 4
+OBSERVERS = 1
+NODES = VALIDATORS + OBSERVERS
+CHAIN_ID = "dswift-local"
+
+
+def ports(i: int) -> tuple[int, int, int]:
+    """(p2p, rpc, app) ports of node i."""
+    base = 26656 + 10 * i
+    return base, base + 1, base + 2
+
+
+def node_home(i: int) -> Path:
+    return ROOT / f"node{i}"
+
+def run(*cmd: str) -> str:
+    """Run a command; on failure, stop and show its error output."""
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise SystemExit(f"command failed: {' '.join(cmd)}\n{result.stderr or result.stdout}")
+    return result.stdout.strip()
+
+
+def set_toml(path: Path, section: str, key: str, value: str) -> None:
+    """Set `key = value` inside [section] of a CometBFT config.toml ("" = top of file).
+    value is a TOML literal, e.g. '"tcp://127.0.0.1:26657"' or 'true'."""
+    lines = path.read_text().splitlines()
+    current = ""
+    for n, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            current = stripped[1:-1]
+        elif current == section and stripped.startswith(f"{key} ="):
+            lines[n] = f"{key} = {value}"
+            path.write_text("\n".join(lines) + "\n")
+            return
+    raise KeyError(f"{key!r} not found in [{section}] of {path}")
+
+
+def main() -> None:
+    shutil.rmtree(ROOT, ignore_errors=True)
+    # Node folders with keys and a shared genesis listing the 4 validators; node4 is a non-validator.
+    run("cometbft", "testnet", "--v", str(VALIDATORS), "--n", str(OBSERVERS), "--o", str(ROOT))
+    node_ids = [run("cometbft", "show-node-id", "--home", str(node_home(i))) for i in range(NODES)]
+
+    for i in range(NODES):
+        p2p, rpc, app = ports(i)
+        peers = ",".join(f"{node_ids[j]}@127.0.0.1:{ports(j)[0]}" for j in range(NODES) if j != i)
+        cfg = node_home(i) / "config" / "config.toml"
+        set_toml(cfg, "", "moniker", f'"node{i}"')
+        set_toml(cfg, "", "proxy_app", f'"tcp://127.0.0.1:{app}"')
+        set_toml(cfg, "rpc", "laddr", f'"tcp://127.0.0.1:{rpc}"')
+        set_toml(cfg, "p2p", "laddr", f'"tcp://127.0.0.1:{p2p}"')
+        set_toml(cfg, "p2p", "persistent_peers", f'"{peers}"')
+        set_toml(cfg, "p2p", "allow_duplicate_ip", "true")  # all nodes share 127.0.0.1
+        set_toml(cfg, "p2p", "addr_book_strict", "false")   # accept local, non-routable addresses
+
+    # Bank keys + app_state, written once; then the identical genesis is copied to every node.
+    banks = [keys.generate(bank_id) for bank_id in keys.bank_ids(VALIDATORS)]
+    for b in banks:
+        keys.save(b, Path("keys"))
+    genesis = node_home(0) / "config" / "genesis.json"
+    keys.write_genesis(genesis, keys.app_state(banks, keys.INITIAL_BALANCE))
+    for i in range(1, NODES):
+        shutil.copy(genesis, node_home(i) / "config" / "genesis.json")
+
+    for i in range(NODES):
+        p2p, rpc, app = ports(i)
+        role = f"validator ({banks[i].bank_id})" if i < VALIDATORS else "observer"
+        print(f"node{i}: {role:18} rpc {rpc}  app {app}  p2p {p2p}")
+
+
+if __name__ == "__main__":
+    main()

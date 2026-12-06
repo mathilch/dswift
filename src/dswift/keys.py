@@ -14,6 +14,9 @@ from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 INITIAL_BALANCE = 100_000_000  # 1,000,000.00 in minor units (cents)
 
+class KeyFileError(Exception):
+    """A key file or genesis file is missing fields or is malformed."""
+
 _RAW = serialization.Encoding.Raw
 
 
@@ -60,11 +63,11 @@ def load(path: Path) -> BankKeys:
     """Read a key file written by save(). Public keys are derived from the private ones."""
     raw: object = json.loads(path.read_text())
     if not isinstance(raw, dict):
-        raise ValueError(f"{path}: expected a JSON object")
+        raise KeyFileError(f"{path}: expected a JSON object")
     data = cast(dict[str, object], raw)
     bank_id, sign_hex, enc_hex = data.get("bank_id"), data.get("sign_private"), data.get("enc_private")
     if not (isinstance(bank_id, str) and isinstance(sign_hex, str) and isinstance(enc_hex, str)):
-        raise ValueError(f"{path}: missing or invalid fields")
+        raise KeyFileError(f"{path}: missing or invalid fields")
     return BankKeys(
         bank_id,
         Ed25519PrivateKey.from_private_bytes(bytes.fromhex(sign_hex)),
@@ -91,7 +94,7 @@ def write_genesis(genesis_path: Path, state: dict[str, object]) -> None:
     """Set app_state in an existing CometBFT genesis.json, keeping everything else."""
     raw: object = json.loads(genesis_path.read_text())
     if not isinstance(raw, dict):
-        raise ValueError(f"{genesis_path}: expected a JSON object")
+        raise KeyFileError(f"{genesis_path}: expected a JSON object")
     genesis = cast(dict[str, object], raw)
     genesis["app_state"] = state
     genesis_path.write_text(json.dumps(genesis, indent=2))
