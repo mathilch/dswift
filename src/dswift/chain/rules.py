@@ -69,6 +69,7 @@ def _authenticate(raw: bytes, state: State) -> SignedTx | Rejected:
 # ---------- one function per transaction kind ----------
 
 def _public_payment(state: State, sender_id: str, p: PublicPayment) -> State | Rejected:
+    """Level 1: move `amount` between two banks' settlement accounts, if valid and covered."""
     if p.amount <= 0:
         return Rejected(Code.INVALID, "amount must be positive")
     if p.to_bank == sender_id:

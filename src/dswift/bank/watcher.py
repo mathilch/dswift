@@ -63,6 +63,7 @@ def apply_block(store: Store, block: Block, handle: BlockHandler) -> bool:
 # ---------- reading blocks from the node ----------
 
 async def _latest_height(client: httpx.AsyncClient) -> int:
+    """Height of the newest block the node has committed."""
     resp: object = (await client.get("/status")).json()
     height = field(resp, "result", "sync_info", "latest_block_height")
     if not isinstance(height, str):
@@ -71,6 +72,9 @@ async def _latest_height(client: httpx.AsyncClient) -> int:
 
 
 def _decode_txs(raw_txs: object, tx_results: object) -> tuple[SignedTx, ...]:
+    """The block's txs that succeeded (code 0), decoded. Rejected txs changed nothing on-chain,
+    so they are skipped.
+    """
     if not isinstance(raw_txs, list) or not isinstance(tx_results, list):
         return ()  # empty block: both are null
     txs: list[SignedTx] = []
@@ -85,6 +89,7 @@ def _decode_txs(raw_txs: object, tx_results: object) -> tuple[SignedTx, ...]:
 
 
 def _decode_events(raw_events: object) -> tuple[ChainEvent, ...]:
+    """The block events we care about (payment_expired), decoded."""
     events: list[ChainEvent] = []
     if not isinstance(raw_events, list):
         return ()

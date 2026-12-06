@@ -25,6 +25,7 @@ def ports(i: int) -> tuple[int, int, int]:
 
 
 def node_home(i: int) -> Path:
+    """Folder of node i (its config, keys and data)."""
     return ROOT / f"node{i}"
 
 def run(*cmd: str) -> str:
@@ -52,6 +53,12 @@ def set_toml(path: Path, section: str, key: str, value: str) -> None:
 
 
 def main() -> None:
+    """Create the whole local network from scratch:
+      1. cometbft testnet: node folders, validator keys, a genesis with 4 validators (+1 observer)
+      2. set each node's ports and peers
+      3. generate the bank keys and put the banks into genesis (identical copy on every node)
+      4. write the bank directory (banks.json)
+    """
     shutil.rmtree(ROOT, ignore_errors=True)
     # Node folders with keys and a shared genesis listing the 4 validators; node4 is a non-validator.
     run("cometbft", "testnet", "--v", str(VALIDATORS), "--n", str(OBSERVERS), "--o", str(ROOT))

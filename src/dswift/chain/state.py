@@ -85,6 +85,7 @@ class GenesisError(Exception):
 
 
 def _as_dict(value: object, what: str) -> dict[str, object]:
+    """The value as a JSON object, or GenesisError."""
     if not isinstance(value, dict):
         raise GenesisError(f"{what}: expected a JSON object")
     return cast(dict[str, object], value)

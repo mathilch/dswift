@@ -27,6 +27,7 @@ def open_account(tx: Tx, bank_id: str, owner: str, deposit: int) -> Account:
 
 
 def get(tx: Tx, account_id: str) -> Account:
+    """The account, or UnknownAccount if it doesn't exist."""
     account = tx.get_account(account_id)
     if account is None:
         raise UnknownAccount(f"unknown account {account_id!r}")
@@ -34,6 +35,7 @@ def get(tx: Tx, account_id: str) -> Account:
 
 
 def debit(tx: Tx, account_id: str, amount: int) -> None:
+    """Take `amount` from an account. Refused, and nothing changes, if the balance is too low."""
     if amount <= 0:
         raise LedgerError("amount must be positive")
     account = get(tx, account_id)
@@ -43,6 +45,7 @@ def debit(tx: Tx, account_id: str, amount: int) -> None:
 
 
 def credit(tx: Tx, account_id: str, amount: int) -> None:
+    """Add `amount` to an account."""
     if amount <= 0:
         raise LedgerError("amount must be positive")
     account = get(tx, account_id)

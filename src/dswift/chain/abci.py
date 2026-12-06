@@ -1,4 +1,12 @@
-"""dswift ABCI 2.0 app over CometBFT's socket protocol. ABCI glue only; rules live in rules.py."""
+"""dswift ABCI 2.0 app over CometBFT's socket protocol. ABCI glue only; rules live in rules.py.
+
+How CometBFT drives the app:
+  startup:     Info (how far are you?) -> InitChain once, at genesis -> replay of missing blocks
+  mempool:     CheckTx for every incoming tx (a cheap filter)
+  each block:  PrepareProposal (proposer) / ProcessProposal (everyone)
+               -> FinalizeBlock (execute the decided block) -> Commit (make it the committed state)
+  any time:    Query (read-only lookups for clients)
+"""
 import argparse
 import asyncio
 import json
@@ -39,6 +47,9 @@ def encode_uvarint(n: int) -> bytes:
 
 class App:
     def __init__(self) -> None:
+        """Committed state, plus the pending result of the block being finalized. The real starting
+        state arrives in InitChain.
+        """
         self.state = EMPTY  # replaced by InitChain from genesis
         self.height = 0
         self.app_hash = b""
@@ -81,6 +92,7 @@ class App:
 
     def info(self) -> abci.ResponseInfo:
         # CometBFT compares this to its own block store and replays missing blocks.
+        """CometBFT asks on startup how far we are, then replays any blocks we're missing."""
         return abci.ResponseInfo(
             data="dswift", version="0.1.0",
             last_block_height=self.height, last_block_app_hash=self.app_hash,
@@ -88,12 +100,16 @@ class App:
 
     def init_chain(self, req: abci.RequestInitChain) -> abci.ResponseInitChain:
         # Load the member banks from genesis.json app_state.
+        """Called once, at genesis: load the member banks and scheme parameters from genesis.json."""
         self.state = from_genesis(req.app_state_bytes)
         self.pending_state = self.state
         # Empty app_hash: genesis.json's app_hash ("") stays the initial one.
         return abci.ResponseInitChain()
 
     def check_tx(self, req: abci.RequestCheckTx) -> abci.ResponseCheckTx:
+        """Mempool gate: should this tx be considered for a block at all? Cheap checks against
+        committed state; FinalizeBlock decides for real.
+        """
         rejected = rules.check_tx(req.tx, self.state, self.height + 1)
         if rejected is None:
             return abci.ResponseCheckTx(code=int(rules.Code.OK))
@@ -101,6 +117,9 @@ class App:
 
     def finalize_block(self, req: abci.RequestFinalizeBlock) -> abci.ResponseFinalizeBlock:
         # Execute the decided block on top of committed state; nothing is final until Commit.
+        """A block was decided: execute its txs in order, then expire overdue payments.
+        Returns each tx's result, the expiry events and the new app hash. Nothing is final until Commit.
+        """
         state = self.state
         results: list[abci.ExecTxResult] = []
         for raw in req.txs:
@@ -122,6 +141,7 @@ class App:
         return abci.ResponseFinalizeBlock(tx_results=results, events=events, app_hash=self.pending_hash)
 
     def commit(self) -> abci.ResponseCommit:
+        """Make the finalized block's state the committed state."""
         self.state = self.pending_state
         self.height = self.pending_height
         self.app_hash = self.pending_hash
@@ -129,6 +149,7 @@ class App:
 
     def query(self, req: abci.RequestQuery) -> abci.ResponseQuery:
         # "/bank/<id>": settlement balance and nonce. "/payment/<hex id>": a payment's on-chain record.
+        """Read-only lookups for clients, answered from committed state."""
         if req.path.startswith("/bank/"):
             bank = self.state.banks.get(req.path.removeprefix("/bank/"))
             if bank is None:
@@ -170,6 +191,7 @@ async def serve_connection(app: App, reader: asyncio.StreamReader, writer: async
 
 
 async def main(port: int) -> None:
+    """Listen for CometBFT's connections on `port` and serve them forever."""
     app = App()
     # One event loop thread: handlers never run at the same time, so the state needs no locks.
     server = await asyncio.start_server(lambda r, w: serve_connection(app, r, w), HOST, port)
@@ -179,6 +201,7 @@ async def main(port: int) -> None:
 
 
 def parse_port() -> int:
+    """Read --port from the command line."""
     parser = argparse.ArgumentParser(description="dswift ABCI app")
     parser.add_argument("--port", type=int, default=PORT, help="port CometBFT connects to")
     args = parser.parse_args()

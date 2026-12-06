@@ -60,9 +60,12 @@ class NotYetCommitted(PaymentError):
 
 class Chain(Protocol):
     """What the engine needs from the chain (ChainClient implements it; tests use a fake)."""
-    async def enc_pubkey(self, bank_id: str) -> bytes: ...
-    async def payment(self, payment_id: bytes) -> ChainPayment | None: ...
-    async def submit(self, kind: TxKind, cosign: Cosigner | None = None) -> TxResult: ...
+    async def enc_pubkey(self, bank_id: str) -> bytes:
+        """A bank's encryption key, from chain state."""
+    async def payment(self, payment_id: bytes) -> ChainPayment | None:
+        """A payment's on-chain record, or None if it isn't committed."""
+    async def submit(self, kind: TxKind, cosign: Cosigner | None = None) -> TxResult:
+        """Sign and submit a tx, then wait for its block."""
 
 
 @dataclass(frozen=True)
@@ -79,11 +82,15 @@ _TRANSIENT = {None, Code.BAD_NONCE}
 
 
 def uetr_str(payment_id: bytes) -> str:
+    """16 payment-ID bytes -> the UETR as text (for URLs and logs)."""
     return str(uuid.UUID(bytes=payment_id))
 
 
 class PaymentEngine:
     def __init__(self, keys: BankKeys, store: Store, chain: Chain, directory: Mapping[str, str]) -> None:
+        """Everything the bank needs for private payments: its keys, its database, its chain node,
+        and where the other banks' services are.
+        """
         self.bank_id = keys.bank_id
         self._keys = keys
         self._store = store
@@ -92,9 +99,11 @@ class PaymentEngine:
         self._http = httpx.AsyncClient(timeout=10)
 
     async def aclose(self) -> None:
+        """Close the HTTP client used to talk to other banks."""
         await self._http.aclose()
 
     def _url(self, bank_id: str) -> str:
+        """Base URL of another bank's service, from the bank directory."""
         url = self._directory.get(bank_id)
         if url is None:
             raise PaymentError(f"no address for bank {bank_id!r}")
@@ -215,6 +224,17 @@ class PaymentEngine:
     # ---------- reacting to committed blocks (exactly once, inside the block's transaction) ----------
 
     def handle_block(self, tx: Tx, block: Block) -> None:
+        """Apply one committed block's effects for this bank. The watcher calls this exactly once
+        per block, inside the block's database transaction.
+
+        What each committed tx means for us:
+          PublicPayment to us   -> credit our customer
+          PaymentCommit by us   -> our payment is on-chain: CREATED -> PENDING
+          PaymentAck            -> an answer to our payment, or our own answer becoming final (_on_ack)
+          Settle involving us   -> the listed payments are settled
+        And block events:
+          payment_expired       -> refund (as sender) or close (as receiver) (_on_expired)
+        """
         for signed in block.txs:
             match signed.kind:
                 case PublicPayment(to_bank=to_bank, amount=amount, creditor_account=creditor) if (
@@ -250,6 +270,10 @@ class PaymentEngine:
         return p
 
     def _on_ack(self, tx: Tx, payment_id: bytes, signer: str, accepted: bool) -> None:
+        """A PaymentAck landed in a block. Two cases:
+          - the receiver answered OUR payment: accepted -> ACCEPTED, rejected -> refund our customer
+          - OUR answer to an incoming payment is final: accepted -> credit our customer (only now)
+        """
         p = tx.get_payment(payment_id)
         if p is None:
             return
@@ -268,6 +292,9 @@ class PaymentEngine:
                 self._transition(tx, payment_id, {LocalStatus.RECEIVED}, LocalStatus.REJECTED)
 
     def _on_expired(self, tx: Tx, payment_id: bytes) -> None:
+        """A payment passed its deadline unanswered. As sender: refund our customer and stop
+        delivering the payload. As receiver: just close it.
+        """
         p = tx.get_payment(payment_id)
         if p is None:
             return
@@ -310,6 +337,9 @@ class PaymentEngine:
             return SettlementResult(payer, payee, amount, count, height if isinstance(height, int) else None)
 
         async def cosign(body: bytes) -> bytes:
+            """Ask the payee to co-sign the settlement body. ChainClient.submit calls this under the
+            nonce lock, after building the body and before broadcasting.
+            """
             resp = await self._http.post(f"{url}/settlements/cosign", json={"body": body.hex()})
             data: object = resp.json()
             signature = field(data, "co_signature")

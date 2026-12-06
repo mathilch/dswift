@@ -66,6 +66,7 @@ def verify_commitment(commitment: bytes, salt: bytes, payload: bytes) -> bool:
 # ---------- encryption for one receiver ----------
 
 def _raw_public(key: X25519PublicKey) -> bytes:
+    """An X25519 public key as its 32 raw bytes."""
     return key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 
 

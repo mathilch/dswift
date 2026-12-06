@@ -48,11 +48,13 @@ type Cosigner = Callable[[bytes], Awaitable[bytes]]  # body bytes -> the other b
 
 class ChainClient:
     def __init__(self, rpc: str, keys: BankKeys) -> None:
+        """One HTTP client to this bank's own node, plus the lock that keeps our nonces in order."""
         self._http = httpx.AsyncClient(base_url=rpc, timeout=30)
         self._keys = keys
         self._lock = asyncio.Lock()  # one submission at a time, so nonces are used in order
 
     async def aclose(self) -> None:
+        """Close the HTTP connection to the node (on shutdown)."""
         await self._http.aclose()
 
     async def _query(self, path: str) -> object | None:

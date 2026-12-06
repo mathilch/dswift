@@ -96,28 +96,33 @@ class Delivery:
 # ---------- typed conversion of SQLite values ----------
 
 def _str(value: object) -> str:
+    """A TEXT value, or StoreError if the database holds something else."""
     if not isinstance(value, str):
         raise StoreError(f"expected TEXT, got {type(value).__name__}")
     return value
 
 
 def _int(value: object) -> int:
+    """An INTEGER value, or StoreError if the database holds something else."""
     if not isinstance(value, int):
         raise StoreError(f"expected INTEGER, got {type(value).__name__}")
     return value
 
 
 def _bytes(value: object) -> bytes:
+    """A BLOB value, or StoreError if the database holds something else."""
     if not isinstance(value, bytes):
         raise StoreError(f"expected BLOB, got {type(value).__name__}")
     return value
 
 
 def _account(row: tuple[object, ...]) -> Account:
+    """Row (account_id, owner, balance) -> Account."""
     return Account(account_id=_str(row[0]), owner=_str(row[1]), balance=_int(row[2]))
 
 
 def _payment(row: tuple[object, ...]) -> StoredPayment:
+    """Row from the payments table -> StoredPayment."""
     return StoredPayment(
         payment_id=_bytes(row[0]), direction=Direction(_str(row[1])), counterparty=_str(row[2]),
         local_account=_str(row[3]), amount=_int(row[4]), salt=_bytes(row[5]),
@@ -131,6 +136,7 @@ class Tx:
     """Everything you can do to the store. Only obtainable from Store.transaction()."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
+        """Wraps the connection while a transaction is open. Created only by Store.transaction()."""
         self._conn = conn
 
     # --- watcher progress ---
@@ -142,6 +148,7 @@ class Tx:
         return 0 if row is None else _int(row[0])
 
     def set_last_height(self, height: int) -> None:
+        """Record that block `height` is fully applied. Same transaction as the block's effects."""
         self._conn.execute(
             "INSERT INTO meta (key, value) VALUES ('last_height', ?) "
             "ON CONFLICT (key) DO UPDATE SET value = excluded.value", (height,))
@@ -149,22 +156,27 @@ class Tx:
     # --- accounts ---
 
     def count_accounts(self) -> int:
+        """Number of accounts (used to number new ones)."""
         row: tuple[object, ...] = self._conn.execute("SELECT COUNT(*) FROM accounts").fetchone()
         return _int(row[0])
 
     def insert_account(self, account: Account) -> None:
+        """Add a new account. Fails if the ID already exists."""
         self._conn.execute("INSERT INTO accounts (account_id, owner, balance) VALUES (?, ?, ?)",
                            (account.account_id, account.owner, account.balance))
 
     def get_account(self, account_id: str) -> Account | None:
+        """One account, or None."""
         row: tuple[object, ...] | None = self._conn.execute(
             "SELECT account_id, owner, balance FROM accounts WHERE account_id = ?", (account_id,)).fetchone()
         return None if row is None else _account(row)
 
     def set_balance(self, account_id: str, balance: int) -> None:
+        """Overwrite an account's balance. The CHECK constraint refuses negative values."""
         self._conn.execute("UPDATE accounts SET balance = ? WHERE account_id = ?", (balance, account_id))
 
     def accounts(self) -> list[Account]:
+        """All accounts, sorted by ID."""
         rows: list[tuple[object, ...]] = self._conn.execute(
             "SELECT account_id, owner, balance FROM accounts ORDER BY account_id").fetchall()
         return [_account(r) for r in rows]
@@ -182,15 +194,18 @@ class Tx:
         return cur.rowcount == 1
 
     def get_payment(self, payment_id: bytes) -> StoredPayment | None:
+        """One payment by ID, or None."""
         row: tuple[object, ...] | None = self._conn.execute(
             "SELECT payment_id, direction, counterparty, local_account, amount, salt, payload, status "
             "FROM payments WHERE payment_id = ?", (payment_id,)).fetchone()
         return None if row is None else _payment(row)
 
     def set_payment_status(self, payment_id: bytes, status: LocalStatus) -> None:
+        """Change a payment's local status."""
         self._conn.execute("UPDATE payments SET status = ? WHERE payment_id = ?", (status.value, payment_id))
 
     def payments(self, status: LocalStatus | None = None) -> list[StoredPayment]:
+        """All payments, or only those with `status`, sorted by ID."""
         query = ("SELECT payment_id, direction, counterparty, local_account, amount, salt, payload, status "
                  "FROM payments")
         rows: list[tuple[object, ...]] = (
@@ -201,18 +216,22 @@ class Tx:
     # --- outbox ---
 
     def enqueue_delivery(self, payment_id: bytes, receiver: str, sealed: bytes) -> None:
+        """Queue a sealed payload for delivery (ignored if already queued)."""
         self._conn.execute("INSERT OR IGNORE INTO outbox (payment_id, receiver, sealed) VALUES (?, ?, ?)",
                            (payment_id, receiver, sealed))
 
     def deliveries(self) -> list[Delivery]:
+        """Everything still waiting to be delivered."""
         rows: list[tuple[object, ...]] = self._conn.execute(
             "SELECT payment_id, receiver, sealed, attempts FROM outbox ORDER BY payment_id").fetchall()
         return [Delivery(_bytes(r[0]), _str(r[1]), _bytes(r[2]), _int(r[3])) for r in rows]
 
     def record_attempt(self, payment_id: bytes) -> None:
+        """Count one failed delivery attempt."""
         self._conn.execute("UPDATE outbox SET attempts = attempts + 1 WHERE payment_id = ?", (payment_id,))
 
     def mark_delivered(self, payment_id: bytes) -> None:
+        """The receiver confirmed: remove the payload from the outbox."""
         self._conn.execute("DELETE FROM outbox WHERE payment_id = ?", (payment_id,))
 
 
@@ -220,6 +239,7 @@ class Tx:
 
 class Store:
     def __init__(self, path: Path) -> None:
+        """Open (or create) the database file, set the durability options, create missing tables."""
         path.parent.mkdir(parents=True, exist_ok=True)
         # isolation_level=None: no implicit transactions; transaction() issues BEGIN/COMMIT itself.
         self._conn = sqlite3.connect(path, isolation_level=None)
@@ -229,6 +249,7 @@ class Store:
         self._conn.executescript(_SCHEMA)
 
     def close(self) -> None:
+        """Close the database (on shutdown)."""
         self._conn.close()
 
     @contextmanager
@@ -245,5 +266,6 @@ class Store:
             self._conn.execute("COMMIT")
 
     def last_height(self) -> int:
+        """The watcher's progress, read in its own short transaction."""
         with self.transaction() as tx:
             return tx.last_height()

@@ -1,6 +1,7 @@
 """Bank key management: generate keys, save/load them, and write the genesis app_state.
 
-Run:  uv run python -m dswift.keys --banks 5 --genesis ~/.cometbft/config/genesis.json
+Run:  uv run python -m dswift.core.keys --banks 4 --genesis <node>/config/genesis.json
+(dswift-localnet does this automatically for the local network.)
 """
 import argparse
 import json
@@ -29,10 +30,12 @@ class BankKeys:
 
     @property
     def sign_pubkey(self) -> bytes:
+        """Public half of the signing key (goes into genesis)."""
         return self.sign_key.public_key().public_bytes(_RAW, serialization.PublicFormat.Raw)
 
     @property
     def enc_pubkey(self) -> bytes:
+        """Public half of the encryption key (goes into genesis)."""
         return self.enc_key.public_key().public_bytes(_RAW, serialization.PublicFormat.Raw)
 
 
@@ -111,6 +114,9 @@ def bank_ids(n: int) -> list[str]:
 
 
 def main() -> None:
+    """Command line: generate bank keys and write or print the genesis app_state.
+    (dswift-localnet does this automatically.)
+    """
     parser = argparse.ArgumentParser(description="Generate dswift bank keys and the genesis app_state.")
     parser.add_argument("--banks", type=int, default=5, help="number of banks (default 5)")
     parser.add_argument("--out", type=Path, default=Path("keys"), help="directory for private key files")
