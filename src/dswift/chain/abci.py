@@ -1,10 +1,10 @@
 """dswift ABCI 2.0 app over CometBFT's socket protocol. ABCI glue only; rules live in rules.py."""
+import argparse
 import asyncio
 import json
-import argparse
 
-from dswift import rules
-from dswift.state import State, from_genesis
+from dswift.chain import rules
+from dswift.chain.state import State, from_genesis
 from tendermint.abci import types_pb2 as abci
 
 HOST = "127.0.0.1"

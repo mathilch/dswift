@@ -11,8 +11,8 @@ import urllib.request
 from pathlib import Path
 from typing import cast
 
-from dswift import keys
-from dswift.domain import PublicPayment, encode_body, encode_tx
+from dswift.core import keys
+from dswift.core.tx import PublicPayment, encode_body, encode_tx
 
 DEFAULT_RPC = "http://127.0.0.1:26657"
 

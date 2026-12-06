@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from dswift import keys
+from dswift.core import keys
 
 ROOT = Path("localnet")
 VALIDATORS = 4
@@ -27,7 +27,7 @@ def node_home(i: int) -> Path:
 
 def run(*cmd: str) -> str:
     """Run a command; on failure, stop and show its error output."""
-    result = subprocess.run(cmd, capture_output=True, text=True)
+    result = subprocess.run(cmd, check=False, capture_output=True, text=True)
     if result.returncode != 0:
         raise SystemExit(f"command failed: {' '.join(cmd)}\n{result.stderr or result.stdout}")
     return result.stdout.strip()
@@ -70,7 +70,7 @@ def main() -> None:
     # Bank keys + app_state, written once; then the identical genesis is copied to every node.
     banks = [keys.generate(bank_id) for bank_id in keys.bank_ids(VALIDATORS)]
     for b in banks:
-        keys.save(b, Path("keys"))
+        keys.save(b, ROOT / "keys")
     genesis = node_home(0) / "config" / "genesis.json"
     keys.write_genesis(genesis, keys.app_state(banks, keys.INITIAL_BALANCE))
     for i in range(1, NODES):

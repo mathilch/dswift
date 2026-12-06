@@ -21,7 +21,12 @@ message TxBody {
 }
 
 // Level 1: amount visible, settled immediately. Amounts are integer minor units (cents).
-message PublicPayment { string to_bank = 1; uint64 amount = 2; }
+message PublicPayment { 
+  string to_bank = 1; 
+  uint64 amount = 2; 
+  string debtor_account = 3;
+  string creditor_account = 4;
+}
 
 // Level 2: only a salted hash of the payload goes on-chain.
 message PaymentCommit { bytes payment_id = 1; string to_bank = 2; bytes commitment = 3; }

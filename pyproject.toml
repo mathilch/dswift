@@ -4,16 +4,21 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 authors = [
-    { name = "mathi", email = "mathiaslucht6@gmail.com" }
+    { name = "mathi" }
 ]
 requires-python = ">=3.12"
 dependencies = [
     "cryptography>=51.0.1",
+    "fastapi>=0.165.2",
+    "httpx>=0.29.0",
     "protobuf>=7.36.2",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
-dswift = "dswift:main"
+dswift = "dswift.tools.cli:main"
+dswift-localnet = "dswift.tools.localnet:main"
+dswift-bank = "dswift.bank.service:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -31,3 +36,6 @@ dev = [
 include = ["src"]
 exclude = [".venv", "tendermint", "gogoproto", "dswiftpb"]
 typeCheckingMode = "strict"
+
+[tool.hatch.build]
+dev-mode-dirs = ["src"]   # editable install adds src/ to sys.path, so all four packages import

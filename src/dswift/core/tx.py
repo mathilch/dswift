@@ -19,6 +19,8 @@ class PublicPayment:
 
     to_bank: str
     amount: int  # minor units (cents)
+    debtor_account: str = ""
+    creditor_account: str = ""
 
 
 @dataclass(frozen=True)
@@ -81,7 +83,8 @@ def _decode_kind(body: tx_pb2.TxBody) -> TxKind:
     match body.WhichOneof("kind"):
         case "public_payment":
             p = body.public_payment
-            return PublicPayment(to_bank=p.to_bank, amount=p.amount)
+            return PublicPayment(to_bank=p.to_bank, amount=p.amount,
+                                 debtor_account=p.debtor_account, creditor_account=p.creditor_account)        
         case "payment_commit":
             c = body.payment_commit
             return PaymentCommit(
@@ -132,10 +135,9 @@ def encode_body(signer: str, nonce: int, kind: TxKind) -> bytes:
     """Build the body bytes a bank signs."""
     body = tx_pb2.TxBody(signer=signer, nonce=nonce)
     match kind:
-        case PublicPayment(to_bank=to_bank, amount=amount):
-            body.public_payment.CopyFrom(
-                tx_pb2.PublicPayment(to_bank=to_bank, amount=amount)
-            )
+        case PublicPayment(to_bank=to_bank, amount=amount, debtor_account=debtor, creditor_account=creditor):
+            body.public_payment.CopyFrom(tx_pb2.PublicPayment(
+                to_bank=to_bank, amount=amount, debtor_account=debtor, creditor_account=creditor))
         case PaymentCommit(payment_id=pid, to_bank=to_bank, commitment=commitment):
             body.payment_commit.CopyFrom(
                 tx_pb2.PaymentCommit(

@@ -5,7 +5,8 @@ from enum import IntEnum
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from dswift.domain import (
+from dswift.chain.state import State
+from dswift.core.tx import (
     PaymentAck,
     PaymentCommit,
     PostAuditRoot,
@@ -15,7 +16,6 @@ from dswift.domain import (
     TxDecodeError,
     decode_tx,
 )
-from dswift.state import State
 
 
 class Code(IntEnum):

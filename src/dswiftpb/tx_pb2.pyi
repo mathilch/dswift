@@ -35,12 +35,16 @@ class TxBody(_message.Message):
     def __init__(self, signer: _Optional[str] = ..., nonce: _Optional[int] = ..., public_payment: _Optional[_Union[PublicPayment, _Mapping]] = ..., payment_commit: _Optional[_Union[PaymentCommit, _Mapping]] = ..., payment_ack: _Optional[_Union[PaymentAck, _Mapping]] = ..., settle: _Optional[_Union[Settle, _Mapping]] = ..., post_audit_root: _Optional[_Union[PostAuditRoot, _Mapping]] = ...) -> None: ...
 
 class PublicPayment(_message.Message):
-    __slots__ = ("to_bank", "amount")
+    __slots__ = ("to_bank", "amount", "debtor_account", "creditor_account")
     TO_BANK_FIELD_NUMBER: _ClassVar[int]
     AMOUNT_FIELD_NUMBER: _ClassVar[int]
+    DEBTOR_ACCOUNT_FIELD_NUMBER: _ClassVar[int]
+    CREDITOR_ACCOUNT_FIELD_NUMBER: _ClassVar[int]
     to_bank: str
     amount: int
-    def __init__(self, to_bank: _Optional[str] = ..., amount: _Optional[int] = ...) -> None: ...
+    debtor_account: str
+    creditor_account: str
+    def __init__(self, to_bank: _Optional[str] = ..., amount: _Optional[int] = ..., debtor_account: _Optional[str] = ..., creditor_account: _Optional[str] = ...) -> None: ...
 
 class PaymentCommit(_message.Message):
     __slots__ = ("payment_id", "to_bank", "commitment")
