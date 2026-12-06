@@ -5,7 +5,7 @@ scale; step 8 measures it, and a persistent map or a per-block mutable copy is t
 import hashlib
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Self, cast
 
@@ -39,6 +39,17 @@ class Payment:
 
 
 @dataclass(frozen=True)
+class AuditRoot:
+    """A bank's latest proof-of-liabilities root, as accepted by the chain."""
+    bank_id: str
+    height: int        # block it was posted in
+    root_hash: bytes
+    commitment: bytes  # Pedersen commitment to the total
+    total: int         # public total liabilities
+    blinding: bytes    # opens the commitment to the total
+
+
+@dataclass(frozen=True)
 class Params:
     """Scheme rules agreed in genesis."""
     payment_expiry_blocks: int
@@ -49,6 +60,7 @@ class State:
     params: Params
     banks: Mapping[str, Bank]          # Mapping = read-only to the type checker
     payments: Mapping[bytes, Payment]
+    audits: Mapping[str, AuditRoot] = field(default_factory=dict[str, AuditRoot])  # bank ID -> latest root
 
     def with_bank(self, bank: Bank) -> Self:
         """A new State with one bank replaced."""
@@ -57,6 +69,10 @@ class State:
     def with_payment(self, payment: Payment) -> Self:
         """A new State with one payment added or replaced."""
         return replace(self, payments={**self.payments, payment.payment_id: payment})
+
+    def with_audit(self, audit: AuditRoot) -> Self:
+        """A new State with a bank's latest audit root replaced."""
+        return replace(self, audits={**self.audits, audit.bank_id: audit})
 
     def app_hash(self) -> bytes:
         """Deterministic hash of everything: canonical JSON (sorted keys, ints and strings) -> SHA-256."""
@@ -72,6 +88,11 @@ class State:
                                      "commitment": p.commitment.hex(),
                                      "height": p.committed_height, "status": p.status.value}
                 for p in self.payments.values()
+            },
+            "audits": {
+                a.bank_id: {"height": a.height, "root": a.root_hash.hex(), "commitment": a.commitment.hex(),
+                            "total": a.total, "blinding": a.blinding.hex()}
+                for a in self.audits.values()
             },
         }
         return hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()).digest()

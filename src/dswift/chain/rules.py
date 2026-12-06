@@ -5,7 +5,8 @@ from enum import IntEnum
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from dswift.chain.state import Payment, PaymentStatus, State
+from dswift.chain.state import AuditRoot, Payment, PaymentStatus, State
+from dswift.core import curve, pedersen
 from dswift.core.tx import (
     PaymentAck,
     PaymentCommit,
@@ -152,6 +153,23 @@ def _settle(state: State, tx: SignedTx, s: Settle) -> State | Rejected:
     return new
 
 
+def _post_audit_root(state: State, bank_id: str, a: PostAuditRoot, height: int) -> State | Rejected:
+    """Record a bank's proof-of-liabilities root. The chain checks that the posted total really opens
+    the root commitment, so the public total is binding; customers check their own inclusion."""
+    if len(a.root_hash) != 32:
+        return Rejected(Code.INVALID, "root_hash must be 32 bytes")
+    if not 0 <= a.total < 2**pedersen.BITS:
+        return Rejected(Code.INVALID, "total out of range")
+    try:
+        commitment = curve.point(a.commitment)
+        blinding = curve.scalar_from_bytes(a.blinding)
+    except (curve.InvalidPoint, ValueError) as e:
+        return Rejected(Code.INVALID, f"malformed audit root: {e}")
+    if pedersen.commit(a.total, blinding) != commitment:
+        return Rejected(Code.INVALID, "total doesn't open the root commitment")
+    return state.with_audit(AuditRoot(bank_id, height, a.root_hash, a.commitment, a.total, a.blinding))
+
+
 def _apply(tx: SignedTx, state: State, height: int) -> State | Rejected:
     """Execute an authenticated tx. Pure: returns a new state or a rejection."""
     match tx.kind:
@@ -163,8 +181,8 @@ def _apply(tx: SignedTx, state: State, height: int) -> State | Rejected:
             return _payment_ack(state, tx.signer, a)
         case Settle() as s:
             return _settle(state, tx, s)
-        case PostAuditRoot():
-            return Rejected(Code.NOT_IMPLEMENTED, "PostAuditRoot is not implemented yet")
+        case PostAuditRoot() as a:
+            return _post_audit_root(state, tx.signer, a, height)
 
 
 # ---------- entry points used by the ABCI app ----------

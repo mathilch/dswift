@@ -79,7 +79,13 @@ class Settle(_message.Message):
     def __init__(self, payer: _Optional[str] = ..., payee: _Optional[str] = ..., amount: _Optional[int] = ..., payment_ids: _Optional[_Iterable[bytes]] = ...) -> None: ...
 
 class PostAuditRoot(_message.Message):
-    __slots__ = ("root_hash",)
+    __slots__ = ("root_hash", "commitment", "total", "blinding")
     ROOT_HASH_FIELD_NUMBER: _ClassVar[int]
+    COMMITMENT_FIELD_NUMBER: _ClassVar[int]
+    TOTAL_FIELD_NUMBER: _ClassVar[int]
+    BLINDING_FIELD_NUMBER: _ClassVar[int]
     root_hash: bytes
-    def __init__(self, root_hash: _Optional[bytes] = ...) -> None: ...
+    commitment: bytes
+    total: int
+    blinding: bytes
+    def __init__(self, root_hash: _Optional[bytes] = ..., commitment: _Optional[bytes] = ..., total: _Optional[int] = ..., blinding: _Optional[bytes] = ...) -> None: ...

@@ -35,4 +35,10 @@ message PaymentAck { bytes payment_id = 1; bool accepted = 2; string reason = 3;
 // Net settlement of accepted payments between two banks; signed by payer, co-signed by payee.
 message Settle { string payer = 1; string payee = 2; uint64 amount = 3; repeated bytes payment_ids = 4; }
 
-message PostAuditRoot { bytes root_hash = 1; }
+// Proof of liabilities: the root of the bank's committed sum tree, opened to its public total.
+message PostAuditRoot {
+  bytes root_hash = 1;   // Merkle root (SHA-256)
+  bytes commitment = 2;  // Pedersen commitment to the total (edwards25519 point)
+  uint64 total = 3;      // total liabilities, minor units: the opened value
+  bytes blinding = 4;    // opens `commitment` to `total` (32-byte scalar)
+}

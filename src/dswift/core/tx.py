@@ -53,9 +53,12 @@ class Settle:
 
 @dataclass(frozen=True)
 class PostAuditRoot:
-    """A bank's latest Merkle sum tree root."""
+    """A bank's proof-of-liabilities root: Merkle root plus the commitment to its total, opened."""
 
     root_hash: bytes
+    commitment: bytes
+    total: int
+    blinding: bytes
 
 
 type TxKind = PublicPayment | PaymentCommit | PaymentAck | Settle | PostAuditRoot
@@ -104,7 +107,8 @@ def _decode_kind(body: tx_pb2.TxBody) -> TxKind:
                 payment_ids=tuple(s.payment_ids),
             )
         case "post_audit_root":
-            return PostAuditRoot(root_hash=body.post_audit_root.root_hash)
+            a = body.post_audit_root
+            return PostAuditRoot(root_hash=a.root_hash, commitment=a.commitment, total=a.total, blinding=a.blinding)
         case None:
             raise TxDecodeError("tx body has no kind")
         case other:
@@ -154,8 +158,9 @@ def encode_body(signer: str, nonce: int, kind: TxKind) -> bytes:
                     payer=payer, payee=payee, amount=amount, payment_ids=list(ids)
                 )
             )
-        case PostAuditRoot(root_hash=root_hash):
-            body.post_audit_root.CopyFrom(tx_pb2.PostAuditRoot(root_hash=root_hash))
+        case PostAuditRoot(root_hash=root_hash, commitment=commitment, total=total, blinding=blinding):
+            body.post_audit_root.CopyFrom(tx_pb2.PostAuditRoot(
+                root_hash=root_hash, commitment=commitment, total=total, blinding=blinding))
         case _:
             assert_never(kind)  # type checker error if a TxKind variant is not handled
     return body.SerializeToString()

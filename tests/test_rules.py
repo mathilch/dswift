@@ -1,14 +1,16 @@
 """Unit tests for the chain rules: no network, no CometBFT, just state in and state out."""
 import uuid
+from dataclasses import replace
 
 from dswift.chain import rules
 from dswift.chain.rules import Code
 from dswift.chain.state import Bank, Params, PaymentStatus, State
-from dswift.core import keys
+from dswift.core import curve, keys, pedersen
 from dswift.core.keys import BankKeys
 from dswift.core.tx import (
     PaymentAck,
     PaymentCommit,
+    PostAuditRoot,
     Settle,
     TxKind,
     encode_body,
@@ -121,3 +123,29 @@ def test_ack_after_expiry_fails() -> None:
     state, _ = rules.expire_payments(committed(), 1 + EXPIRY)
     raw = tx(B, 1, PaymentAck(payment_id=PID, accepted=True, reason=""))
     assert fails(state, raw) is Code.WRONG_STATUS
+
+
+# ---------- PostAuditRoot ----------
+
+def audit_root(total: int, opened_total: int | None = None) -> PostAuditRoot:
+    """A root whose commitment hides `total`; `opened_total` is what the bank claims publicly."""
+    r = curve.random_scalar()
+    claimed = total if opened_total is None else opened_total
+    return PostAuditRoot(root_hash=bytes(32), commitment=pedersen.commit(total, r), total=claimed,
+                         blinding=curve.scalar_bytes(r))
+
+
+def test_audit_root_is_stored() -> None:
+    root = audit_root(1000)
+    state = ok(genesis(), tx(B, 1, root), height=7)
+    stored = state.audits["BANKB"]
+    assert (stored.height, stored.total, stored.commitment) == (7, 1000, root.commitment)
+
+
+def test_audit_root_with_wrong_total_is_rejected() -> None:
+    assert fails(genesis(), tx(B, 1, audit_root(1000, opened_total=900))) == Code.INVALID
+
+
+def test_audit_root_with_bad_point_is_rejected() -> None:
+    root = replace(audit_root(1000), commitment=bytes(32))
+    assert fails(genesis(), tx(B, 1, root)) == Code.INVALID

@@ -23,6 +23,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from dswift.bank import ledger
+from dswift.bank.audit import AuditError, Auditor
 from dswift.bank.chain_client import ChainClient, ChainError
 from dswift.bank.ledger import LedgerError, UnknownAccount
 from dswift.bank.payments import NotYetCommitted, PaymentEngine, PaymentError, uetr_str
@@ -31,6 +32,7 @@ from dswift.bank.watcher import follow_chain
 from dswift.core import keys
 from dswift.core.crypto import DecryptionError
 from dswift.core.keys import BankKeys
+from dswift.core.liabilities import proof_to_json
 from dswift.core.pacs008 import Pacs008Error
 from dswift.core.tx import PublicPayment
 
@@ -95,6 +97,12 @@ class CosignView(BaseModel):
     co_signature: str  # hex
 
 
+class AuditView(BaseModel):
+    height: int | None  # block the root was posted in
+    accounts: int
+    total: int
+
+
 class SettlementView(BaseModel):
     payer: str
     payee: str
@@ -152,6 +160,7 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
     bank_id = bank_keys.bank_id
     chain = ChainClient(rpc, bank_keys)
     engine = PaymentEngine(bank_keys, store, chain, directory)
+    auditor = Auditor(bank_id, store, chain)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
@@ -160,7 +169,8 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
         """
         log.info("resuming after block %d", store.last_height())
         tasks = [asyncio.create_task(follow_chain(rpc, store, engine.handle_block)),
-                 asyncio.create_task(engine.run())]
+                 asyncio.create_task(engine.run()),
+                 asyncio.create_task(auditor.run())]
         yield
         for task in tasks:
             task.cancel()
@@ -256,6 +266,27 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
         if p is None:
             raise HTTPException(status_code=404, detail="unknown payment")
         return _payment_view(p)
+
+    # --- proof of liabilities ---
+
+    @app.post("/audits")
+    async def run_audit() -> AuditView:
+        """Run an audit now: commit to all balances and post the root on-chain (normally automatic)."""
+        try:
+            posted = await auditor.run_audit()
+        except AuditError as e:
+            raise HTTPException(status_code=409, detail=str(e)) from e
+        return AuditView(height=posted.height, accounts=posted.accounts, total=posted.audit.root.total)
+
+    @app.get("/proofs/{account_id}")
+    async def get_proof(account_id: str) -> dict[str, object]:
+        """A customer's inclusion proof. Verify it against the root on-chain, read from a node this
+        bank doesn't control: `dswift verify <account>`."""
+        try:
+            posted, proof = auditor.proof(account_id)
+        except AuditError as e:
+            raise HTTPException(status_code=404, detail=str(e)) from e
+        return {"bank_id": bank_id, "audit_height": posted.height, "proof": proof_to_json(proof)}
 
     # --- bank to bank ---
 

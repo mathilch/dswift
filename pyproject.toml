@@ -13,6 +13,7 @@ dependencies = [
     "fastapi>=0.165.2",
     "httpx>=0.29.0",
     "protobuf>=7.36.2",
+    "pynacl>=1.6.2",
     "uvicorn>=0.55.0",
 ]
 

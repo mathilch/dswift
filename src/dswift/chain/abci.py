@@ -156,6 +156,12 @@ class App:
                 return abci.ResponseQuery(code=1, log="unknown bank", height=self.height)
             value: dict[str, object] = {"id": bank.bank_id, "balance": bank.balance, "nonce": bank.nonce,
                                         "enc_pubkey": bank.enc_pubkey.hex()}
+        elif req.path.startswith("/audit/"):
+            audit = self.state.audits.get(req.path.removeprefix("/audit/"))
+            if audit is None:
+                return abci.ResponseQuery(code=1, log="no audit posted", height=self.height)
+            value = {"bank_id": audit.bank_id, "height": audit.height, "root_hash": audit.root_hash.hex(),
+                     "commitment": audit.commitment.hex(), "total": audit.total, "blinding": audit.blinding.hex()}
         elif req.path.startswith("/payment/"):
             try:
                 pid = bytes.fromhex(req.path.removeprefix("/payment/"))
