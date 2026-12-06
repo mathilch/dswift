@@ -62,10 +62,13 @@ class Chain(Protocol):
     """What the engine needs from the chain (ChainClient implements it; tests use a fake)."""
     async def enc_pubkey(self, bank_id: str) -> bytes:
         """A bank's encryption key, from chain state."""
+        ...
     async def payment(self, payment_id: bytes) -> ChainPayment | None:
         """A payment's on-chain record, or None if it isn't committed."""
+        ...
     async def submit(self, kind: TxKind, cosign: Cosigner | None = None) -> TxResult:
         """Sign and submit a tx, then wait for its block."""
+        ...
 
 
 @dataclass(frozen=True)
