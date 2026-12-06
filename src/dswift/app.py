@@ -1,4 +1,5 @@
 """Minimal dswift ABCI 2.0 app over CometBFT's socket protocol. Transactions look like b"key=value"."""
+
 import asyncio
 import hashlib
 
@@ -11,6 +12,7 @@ BAD_TX = 1
 
 
 # ---------- wire format: messages are prefixed with their length as an unsigned varint ----------
+
 
 async def read_uvarint(reader: asyncio.StreamReader) -> int:
     """Read one unsigned varint: 7 bits per byte, high bit set means 'more bytes follow'."""
@@ -36,6 +38,7 @@ def encode_uvarint(n: int) -> bytes:
 
 # ---------- application logic ----------
 
+
 def parse_tx(tx: bytes) -> tuple[bytes, bytes] | None:
     """Split b"key=value" into (key, value); None if malformed."""
     key, sep, value = tx.partition(b"=")
@@ -50,13 +53,15 @@ def state_hash(state: dict[bytes, bytes]) -> bytes:
     for key in sorted(state):
         value = state[key]
         # Length prefixes so (b"ab", b"c") and (b"a", b"bc") hash differently.
-        h.update(len(key).to_bytes(4, "big") + key + len(value).to_bytes(4, "big") + value)
+        h.update(
+            len(key).to_bytes(4, "big") + key + len(value).to_bytes(4, "big") + value
+        )
     return h.digest()
 
 
 class App:
     def __init__(self) -> None:
-        self.state: dict[bytes, bytes] = {}    # committed state
+        self.state: dict[bytes, bytes] = {}  # committed state
         self.height: int = 0
         self.app_hash: bytes = b""
         # Result of FinalizeBlock, applied on Commit.
@@ -80,35 +85,49 @@ class App:
             case "prepare_proposal":
                 # Proposer: pass txs through unchanged (like the kvstore example).
                 return abci.Response(
-                    prepare_proposal=abci.ResponsePrepareProposal(txs=list(req.prepare_proposal.txs))
+                    prepare_proposal=abci.ResponsePrepareProposal(
+                        txs=list(req.prepare_proposal.txs)
+                    )
                 )
             case "process_proposal":
                 # Every validator: accept or reject the proposed block.
                 return abci.Response(
-                    process_proposal=abci.ResponseProcessProposal(status=abci.ResponseProcessProposal.ACCEPT)
+                    process_proposal=abci.ResponseProcessProposal(
+                        status=abci.ResponseProcessProposal.ACCEPT
+                    )
                 )
             case "finalize_block":
-                return abci.Response(finalize_block=self.finalize_block(req.finalize_block))
+                return abci.Response(
+                    finalize_block=self.finalize_block(req.finalize_block)
+                )
             case "commit":
                 return abci.Response(commit=self.commit())
             case "query":
                 return abci.Response(query=self.query(req.query))
             case other:
                 # Snapshots and vote extensions are off by default, so these shouldn't arrive.
-                return abci.Response(exception=abci.ResponseException(error=f"unsupported request: {other}"))
+                return abci.Response(
+                    exception=abci.ResponseException(
+                        error=f"unsupported request: {other}"
+                    )
+                )
 
     def info(self, req: abci.RequestInfo) -> abci.ResponseInfo:
         # CometBFT compares this to its own block store and replays missing blocks.
         return abci.ResponseInfo(
-            data="dswift", version="0.1.0",
-            last_block_height=self.height, last_block_app_hash=self.app_hash,
+            data="dswift",
+            version="0.1.0",
+            last_block_height=self.height,
+            last_block_app_hash=self.app_hash,
         )
 
     def check_tx(self, req: abci.RequestCheckTx) -> abci.ResponseCheckTx:
         # Mempool admission: cheap validity check only, no state change.
         return abci.ResponseCheckTx(code=OK if parse_tx(req.tx) else BAD_TX)
 
-    def finalize_block(self, req: abci.RequestFinalizeBlock) -> abci.ResponseFinalizeBlock:
+    def finalize_block(
+        self, req: abci.RequestFinalizeBlock
+    ) -> abci.ResponseFinalizeBlock:
         # Execute the decided block on a copy; nothing is committed until Commit.
         new_state = dict(self.state)
         results: list[abci.ExecTxResult] = []
@@ -122,7 +141,9 @@ class App:
         self.pending_state = new_state
         self.pending_height = req.height
         self.pending_hash = state_hash(new_state)
-        return abci.ResponseFinalizeBlock(tx_results=results, app_hash=self.pending_hash)
+        return abci.ResponseFinalizeBlock(
+            tx_results=results, app_hash=self.pending_hash
+        )
 
     def commit(self) -> abci.ResponseCommit:
         self.state = self.pending_state
@@ -133,13 +154,20 @@ class App:
     def query(self, req: abci.RequestQuery) -> abci.ResponseQuery:
         value = self.state.get(req.data)
         if value is None:
-            return abci.ResponseQuery(code=1, log="not found", key=req.data, height=self.height)
-        return abci.ResponseQuery(code=OK, key=req.data, value=value, height=self.height)
+            return abci.ResponseQuery(
+                code=1, log="not found", key=req.data, height=self.height
+            )
+        return abci.ResponseQuery(
+            code=OK, key=req.data, value=value, height=self.height
+        )
 
 
 # ---------- server ----------
 
-async def serve_connection(app: App, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+
+async def serve_connection(
+    app: App, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+) -> None:
     """Serve one of CometBFT's connections: read request, write response, repeat."""
     try:
         while True:
@@ -148,7 +176,9 @@ async def serve_connection(app: App, reader: asyncio.StreamReader, writer: async
             resp = app.handle(req).SerializeToString()
             writer.write(encode_uvarint(len(resp)) + resp)
             if req.WhichOneof("value") == "flush":
-                await writer.drain()  # Flush = push all buffered responses to CometBFT now
+                await (
+                    writer.drain()
+                )  # Flush = push all buffered responses to CometBFT now
     except asyncio.IncompleteReadError:
         pass  # CometBFT closed the connection
     finally:
@@ -158,7 +188,9 @@ async def serve_connection(app: App, reader: asyncio.StreamReader, writer: async
 async def main() -> None:
     app = App()
     # One event loop thread: handlers never run at the same time, so the state needs no locks.
-    server = await asyncio.start_server(lambda r, w: serve_connection(app, r, w), HOST, PORT)
+    server = await asyncio.start_server(
+        lambda r, w: serve_connection(app, r, w), HOST, PORT
+    )
     print(f"dswift ABCI app listening on {HOST}:{PORT}")
     async with server:
         await server.serve_forever()

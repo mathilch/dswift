@@ -8,7 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "grpcio>=1.86.0",
+    "cryptography>=51.0.1",
     "protobuf>=7.36.2",
 ]
 
@@ -22,7 +22,12 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "grpcio-tools>=1.86.0",
+    "pyright>=1.1.414",
+    "ruff>=0.17.6",
+    "types-protobuf>=7.35.1.20261122",
 ]
 
 [tool.pyright]
-exclude = [".venv", "tendermint", "gogoproto"]
+include = ["src"]
+exclude = [".venv", "tendermint", "gogoproto", "dswiftpb"]
+typeCheckingMode = "strict"

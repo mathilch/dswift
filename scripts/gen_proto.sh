@@ -3,5 +3,5 @@
 # Output lands in ./tendermint and ./gogoproto, because the generated imports are absolute.
 set -euo pipefail
 uv run python -m grpc_tools.protoc -I proto \
-  --python_out=. --pyi_out=. --grpc_python_out=. \
+  --python_out=. --pyi_out=.  \
   $(find proto -name '*.proto')

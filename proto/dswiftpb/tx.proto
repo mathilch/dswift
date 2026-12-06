@@ -1,0 +1,48 @@
+syntax = "proto3";
+package dswiftpb;
+
+// Signed envelope. Signatures cover `body` exactly as sent; never re-serialize to verify.
+message Tx {
+  bytes body = 1;          // serialized TxBody
+  bytes signature = 2;     // Ed25519 by body.signer
+  bytes co_signature = 3;  // Settle only: the other bank's signature over the same body
+}
+
+message TxBody {
+  string signer = 1;  // bank ID, e.g. "BANKA"
+  uint64 nonce = 2;   // per bank; FinalizeBlock requires exactly last + 1
+  oneof kind {
+    PublicPayment public_payment = 10;
+    PaymentCommit payment_commit = 11;
+    PaymentAck payment_ack = 12;
+    Settle settle = 13;
+    PostAuditRoot post_audit_root = 14;
+  }
+}
+
+// Level 1: amount visible, settled immediately. Amounts are integer minor units (cents).
+message PublicPayment { string to_bank = 1; uint64 amount = 2; }
+
+// Level 2: only a salted hash of the payload goes on-chain.
+message PaymentCommit { bytes payment_id = 1; string to_bank = 2; bytes commitment = 3; }
+message PaymentAck { bytes payment_id = 1; bool accepted = 2; string reason = 3; }
+
+// Net settlement of accepted payments between two banks; signed by payer, co-signed by payee.
+message Settle { string payer = 1; string payee = 2; uint64 amount = 3; repeated bytes payment_ids = 4; }
+
+message PostAuditRoot { bytes root_hash = 1; }
+
+// Off-chain only: pacs.008 subset, encrypted for the receiver. Its salted hash = PaymentCommit.commitment.
+message PaymentPayload {
+  bytes payment_id = 1;        // links to PaymentCommit
+  string end_to_end_id = 2;    // EndToEndId
+  uint64 amount = 3;           // IntrBkSttlmAmt
+  string currency = 4;         // IntrBkSttlmAmt/@Ccy
+  string debtor_name = 5;      // Dbtr/Nm
+  string debtor_account = 6;   // DbtrAcct/Id/IBAN
+  string debtor_agent = 7;     // DbtrAgt/FinInstnId/BICFI
+  string creditor_name = 8;    // Cdtr/Nm
+  string creditor_account = 9; // CdtrAcct/Id/IBAN
+  string creditor_agent = 10;  // CdtrAgt/FinInstnId/BICFI
+  string remittance_info = 11; // RmtInf/Ustrd
+}
