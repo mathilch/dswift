@@ -1,8 +1,12 @@
-"""Replicated application state. Immutable: every change returns a new State."""
+"""Replicated application state. Immutable: every change returns a new State.
+
+Performance note: each change copies the mapping it touches, which is O(n) per tx. Fine at demo
+scale; step 8 measures it, and a persistent map or a per-block mutable copy is the fix if needed."""
 import hashlib
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from enum import StrEnum
 from typing import Self, cast
 
 
@@ -15,22 +19,65 @@ class Bank:
     nonce: int          # last used nonce; the next tx must use nonce + 1
 
 
+class PaymentStatus(StrEnum):
+    PENDING = "pending"
+    ACCEPTED = "accepted"
+    REJECTED = "rejected"
+    EXPIRED = "expired"
+    SETTLED = "settled"
+
+
+@dataclass(frozen=True)
+class Payment:
+    """On-chain record of a private payment: who and when, plus a hash of what. Never the contents."""
+    payment_id: bytes      # the pacs.008 UETR (16 bytes)
+    sender: str
+    receiver: str
+    commitment: bytes      # H(salt || payload)
+    committed_height: int  # block that contained the PaymentCommit
+    status: PaymentStatus
+
+
+@dataclass(frozen=True)
+class Params:
+    """Scheme rules agreed in genesis."""
+    payment_expiry_blocks: int
+
+
 @dataclass(frozen=True)
 class State:
-    banks: Mapping[str, Bank]  # Mapping = read-only to the type checker; change via with_bank()
+    params: Params
+    banks: Mapping[str, Bank]          # Mapping = read-only to the type checker
+    payments: Mapping[bytes, Payment]
 
     def with_bank(self, bank: Bank) -> Self:
         """A new State with one bank replaced."""
-        return type(self)({**self.banks, bank.bank_id: bank})
+        return replace(self, banks={**self.banks, bank.bank_id: bank})
+
+    def with_payment(self, payment: Payment) -> Self:
+        """A new State with one payment added or replaced."""
+        return replace(self, payments={**self.payments, payment.payment_id: payment})
 
     def app_hash(self) -> bytes:
-        """Deterministic hash: canonical JSON (sorted keys, integers only) -> SHA-256."""
+        """Deterministic hash of everything: canonical JSON (sorted keys, ints and strings) -> SHA-256."""
         doc = {
-            b.bank_id: {"balance": b.balance, "nonce": b.nonce,
-                        "sign": b.sign_pubkey.hex(), "enc": b.enc_pubkey.hex()}
-            for b in self.banks.values()
+            "params": {"payment_expiry_blocks": self.params.payment_expiry_blocks},
+            "banks": {
+                b.bank_id: {"balance": b.balance, "nonce": b.nonce,
+                            "sign": b.sign_pubkey.hex(), "enc": b.enc_pubkey.hex()}
+                for b in self.banks.values()
+            },
+            "payments": {
+                p.payment_id.hex(): {"sender": p.sender, "receiver": p.receiver,
+                                     "commitment": p.commitment.hex(),
+                                     "height": p.committed_height, "status": p.status.value}
+                for p in self.payments.values()
+            },
         }
         return hashlib.sha256(json.dumps(doc, sort_keys=True, separators=(",", ":")).encode()).digest()
+
+
+EMPTY = State(Params(payment_expiry_blocks=0), banks={}, payments={})  # before InitChain
 
 
 class GenesisError(Exception):
@@ -46,6 +93,12 @@ def _as_dict(value: object, what: str) -> dict[str, object]:
 def from_genesis(app_state_bytes: bytes) -> State:
     """Build the initial state from the app_state that CometBFT passes to InitChain."""
     root = _as_dict(json.loads(app_state_bytes), "app_state")
+
+    params = _as_dict(root.get("params"), "app_state.params")
+    expiry = params.get("payment_expiry_blocks")
+    if not isinstance(expiry, int) or expiry <= 0:
+        raise GenesisError("app_state.params.payment_expiry_blocks: expected a positive integer")
+
     entries = root.get("banks")
     if not isinstance(entries, list):
         raise GenesisError("app_state.banks: expected a list")
@@ -60,4 +113,5 @@ def from_genesis(app_state_bytes: bytes) -> State:
         if bank_id in banks:
             raise GenesisError(f"duplicate bank {bank_id}")
         banks[bank_id] = Bank(bank_id, bytes.fromhex(sign), bytes.fromhex(enc), balance, nonce=0)
-    return State(banks)
+
+    return State(Params(payment_expiry_blocks=expiry), banks, payments={})

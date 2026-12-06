@@ -66,7 +66,7 @@ def pay(rpc: str, key_dir: Path, sender: str, receiver: str, amount: int) -> Non
 def main() -> None:
     parser = argparse.ArgumentParser(description="dswift bank client")
     parser.add_argument("--rpc", default=DEFAULT_RPC, help="CometBFT RPC address")
-    parser.add_argument("--keys", type=Path, default=Path("keys"), help="directory with bank key files")
+    parser.add_argument("--keys", type=Path, default=Path("localnet/keys"), help="directory with bank key files")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("pay", help="public payment between two banks' settlement accounts")
     p.add_argument("sender")

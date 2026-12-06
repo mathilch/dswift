@@ -4,7 +4,7 @@ import asyncio
 import json
 
 from dswift.chain import rules
-from dswift.chain.state import State, from_genesis
+from dswift.chain.state import EMPTY, from_genesis
 from tendermint.abci import types_pb2 as abci
 
 HOST = "127.0.0.1"
@@ -39,7 +39,7 @@ def encode_uvarint(n: int) -> bytes:
 
 class App:
     def __init__(self) -> None:
-        self.state = State(banks={})  # replaced by InitChain from genesis
+        self.state = EMPTY  # replaced by InitChain from genesis
         self.height = 0
         self.app_hash = b""
         # Result of FinalizeBlock, applied on Commit.
@@ -94,7 +94,7 @@ class App:
         return abci.ResponseInitChain()
 
     def check_tx(self, req: abci.RequestCheckTx) -> abci.ResponseCheckTx:
-        rejected = rules.check_tx(req.tx, self.state)
+        rejected = rules.check_tx(req.tx, self.state, self.height + 1)
         if rejected is None:
             return abci.ResponseCheckTx(code=int(rules.Code.OK))
         return abci.ResponseCheckTx(code=int(rejected.code), log=rejected.log)
@@ -104,15 +104,22 @@ class App:
         state = self.state
         results: list[abci.ExecTxResult] = []
         for raw in req.txs:
-            state, rejected = rules.deliver_tx(raw, state)
+            state, rejected = rules.deliver_tx(raw, state, req.height)
             if rejected is None:
                 results.append(abci.ExecTxResult(code=int(rules.Code.OK)))
             else:
                 results.append(abci.ExecTxResult(code=int(rejected.code), log=rejected.log))
+        # After the txs: unanswered payments past their deadline expire. Senders learn via events.
+        state, expired = rules.expire_payments(state, req.height)
+        events = [
+            abci.Event(type="payment_expired",
+                       attributes=[abci.EventAttribute(key="payment_id", value=pid.hex(), index=True)])
+            for pid in expired
+        ]
         self.pending_state = state
         self.pending_height = req.height
         self.pending_hash = state.app_hash()
-        return abci.ResponseFinalizeBlock(tx_results=results, app_hash=self.pending_hash)
+        return abci.ResponseFinalizeBlock(tx_results=results, events=events, app_hash=self.pending_hash)
 
     def commit(self) -> abci.ResponseCommit:
         self.state = self.pending_state
@@ -121,15 +128,26 @@ class App:
         return abci.ResponseCommit()
 
     def query(self, req: abci.RequestQuery) -> abci.ResponseQuery:
-        # Path "/bank/<id>": the bank's settlement balance and nonce as JSON.
-        prefix = "/bank/"
-        if req.path.startswith(prefix):
-            bank = self.state.banks.get(req.path.removeprefix(prefix))
+        # "/bank/<id>": settlement balance and nonce. "/payment/<hex id>": a payment's on-chain record.
+        if req.path.startswith("/bank/"):
+            bank = self.state.banks.get(req.path.removeprefix("/bank/"))
             if bank is None:
                 return abci.ResponseQuery(code=1, log="unknown bank", height=self.height)
-            value = json.dumps({"id": bank.bank_id, "balance": bank.balance, "nonce": bank.nonce})
-            return abci.ResponseQuery(code=0, value=value.encode(), height=self.height)
-        return abci.ResponseQuery(code=1, log=f"unknown path {req.path!r}", height=self.height)
+            value: dict[str, object] = {"id": bank.bank_id, "balance": bank.balance, "nonce": bank.nonce}
+        elif req.path.startswith("/payment/"):
+            try:
+                pid = bytes.fromhex(req.path.removeprefix("/payment/"))
+            except ValueError:
+                return abci.ResponseQuery(code=1, log="payment id must be hex", height=self.height)
+            payment = self.state.payments.get(pid)
+            if payment is None:
+                return abci.ResponseQuery(code=1, log="unknown payment", height=self.height)
+            value = {"payment_id": pid.hex(), "sender": payment.sender, "receiver": payment.receiver,
+                     "commitment": payment.commitment.hex(),
+                     "committed_height": payment.committed_height, "status": payment.status.value}
+        else:
+            return abci.ResponseQuery(code=1, log=f"unknown path {req.path!r}", height=self.height)
+        return abci.ResponseQuery(code=0, value=json.dumps(value).encode(), height=self.height)
 
 
 # ---------- server ----------

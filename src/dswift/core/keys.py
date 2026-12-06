@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 
 INITIAL_BALANCE = 100_000_000  # 1,000,000.00 in minor units (cents)
+DEFAULT_EXPIRY_BLOCKS = 60  # a PENDING payment expires after this many blocks (~1 min)
 
 class KeyFileError(Exception):
     """A key file or genesis file is missing fields or is malformed."""
@@ -75,9 +76,11 @@ def load(path: Path) -> BankKeys:
     )
 
 
-def app_state(banks: list[BankKeys], balance: int) -> dict[str, object]:
-    """The genesis app_state: public keys and starting settlement balance of every member bank."""
+def app_state(banks: list[BankKeys], balance: int,
+              expiry_blocks: int = DEFAULT_EXPIRY_BLOCKS) -> dict[str, object]:
+    """The genesis app_state: scheme parameters plus every member bank's keys and starting balance."""
     return {
+        "params": {"payment_expiry_blocks": expiry_blocks},
         "banks": [
             {
                 "id": b.bank_id,
@@ -86,7 +89,7 @@ def app_state(banks: list[BankKeys], balance: int) -> dict[str, object]:
                 "balance": balance,
             }
             for b in banks
-        ]
+        ],
     }
 
 

@@ -36,18 +36,3 @@ message PaymentAck { bytes payment_id = 1; bool accepted = 2; string reason = 3;
 message Settle { string payer = 1; string payee = 2; uint64 amount = 3; repeated bytes payment_ids = 4; }
 
 message PostAuditRoot { bytes root_hash = 1; }
-
-// Off-chain only: pacs.008 subset, encrypted for the receiver. Its salted hash = PaymentCommit.commitment.
-message PaymentPayload {
-  bytes payment_id = 1;        // links to PaymentCommit
-  string end_to_end_id = 2;    // EndToEndId
-  uint64 amount = 3;           // IntrBkSttlmAmt
-  string currency = 4;         // IntrBkSttlmAmt/@Ccy
-  string debtor_name = 5;      // Dbtr/Nm
-  string debtor_account = 6;   // DbtrAcct/Id/IBAN
-  string debtor_agent = 7;     // DbtrAgt/FinInstnId/BICFI
-  string creditor_name = 8;    // Cdtr/Nm
-  string creditor_account = 9; // CdtrAcct/Id/IBAN
-  string creditor_agent = 10;  // CdtrAgt/FinInstnId/BICFI
-  string remittance_info = 11; // RmtInf/Ustrd
-}

@@ -83,29 +83,3 @@ class PostAuditRoot(_message.Message):
     ROOT_HASH_FIELD_NUMBER: _ClassVar[int]
     root_hash: bytes
     def __init__(self, root_hash: _Optional[bytes] = ...) -> None: ...
-
-class PaymentPayload(_message.Message):
-    __slots__ = ("payment_id", "end_to_end_id", "amount", "currency", "debtor_name", "debtor_account", "debtor_agent", "creditor_name", "creditor_account", "creditor_agent", "remittance_info")
-    PAYMENT_ID_FIELD_NUMBER: _ClassVar[int]
-    END_TO_END_ID_FIELD_NUMBER: _ClassVar[int]
-    AMOUNT_FIELD_NUMBER: _ClassVar[int]
-    CURRENCY_FIELD_NUMBER: _ClassVar[int]
-    DEBTOR_NAME_FIELD_NUMBER: _ClassVar[int]
-    DEBTOR_ACCOUNT_FIELD_NUMBER: _ClassVar[int]
-    DEBTOR_AGENT_FIELD_NUMBER: _ClassVar[int]
-    CREDITOR_NAME_FIELD_NUMBER: _ClassVar[int]
-    CREDITOR_ACCOUNT_FIELD_NUMBER: _ClassVar[int]
-    CREDITOR_AGENT_FIELD_NUMBER: _ClassVar[int]
-    REMITTANCE_INFO_FIELD_NUMBER: _ClassVar[int]
-    payment_id: bytes
-    end_to_end_id: str
-    amount: int
-    currency: str
-    debtor_name: str
-    debtor_account: str
-    debtor_agent: str
-    creditor_name: str
-    creditor_account: str
-    creditor_agent: str
-    remittance_info: str
-    def __init__(self, payment_id: _Optional[bytes] = ..., end_to_end_id: _Optional[str] = ..., amount: _Optional[int] = ..., currency: _Optional[str] = ..., debtor_name: _Optional[str] = ..., debtor_account: _Optional[str] = ..., debtor_agent: _Optional[str] = ..., creditor_name: _Optional[str] = ..., creditor_account: _Optional[str] = ..., creditor_agent: _Optional[str] = ..., remittance_info: _Optional[str] = ...) -> None: ...
