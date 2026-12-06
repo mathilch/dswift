@@ -21,6 +21,7 @@ dependencies = [
 dswift = "dswift.tools.cli:main"
 dswift-localnet = "dswift.tools.localnet:main"
 dswift-bank = "dswift.bank.service:main"
+dswift-faults = "dswift.tools.faults:main"
 
 [build-system]
 requires = ["hatchling"]

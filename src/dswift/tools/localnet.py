@@ -1,8 +1,9 @@
 """Create a local dswift network: 4 validator nodes (one per bank) + 1 observer node.
 
-Run from the project root:  uv run python -m dswift.localnet
+Run from the project root:  uv run dswift-localnet [--out localnet] [--expiry-blocks 60]
 Node i uses ports p2p 26656+10i, rpc 26657+10i, app 26658+10i. The last node is the observer.
 """
+import argparse
 import json
 import shutil
 import subprocess
@@ -10,7 +11,7 @@ from pathlib import Path
 
 from dswift.core import keys
 
-ROOT = Path("localnet")
+DEFAULT_ROOT = Path("localnet")
 BANK_PORT = 8000  # bank i's service listens on BANK_PORT + i (see run_localnet.sh)
 VALIDATORS = 4
 OBSERVERS = 1
@@ -24,9 +25,9 @@ def ports(i: int) -> tuple[int, int, int]:
     return base, base + 1, base + 2
 
 
-def node_home(i: int) -> Path:
+def node_home(root: Path, i: int) -> Path:
     """Folder of node i (its config, keys and data)."""
-    return ROOT / f"node{i}"
+    return root / f"node{i}"
 
 def run(*cmd: str) -> str:
     """Run a command; on failure, stop and show its error output."""
@@ -52,22 +53,22 @@ def set_toml(path: Path, section: str, key: str, value: str) -> None:
     raise KeyError(f"{key!r} not found in [{section}] of {path}")
 
 
-def main() -> None:
-    """Create the whole local network from scratch:
+def build(root: Path, expiry_blocks: int = keys.DEFAULT_EXPIRY_BLOCKS) -> None:
+    """Create the whole local network from scratch in `root` (deleted first):
       1. cometbft testnet: node folders, validator keys, a genesis with 4 validators (+1 observer)
       2. set each node's ports and peers
       3. generate the bank keys and put the banks into genesis (identical copy on every node)
       4. write the bank directory (banks.json)
     """
-    shutil.rmtree(ROOT, ignore_errors=True)
+    shutil.rmtree(root, ignore_errors=True)
     # Node folders with keys and a shared genesis listing the 4 validators; node4 is a non-validator.
-    run("cometbft", "testnet", "--v", str(VALIDATORS), "--n", str(OBSERVERS), "--o", str(ROOT))
-    node_ids = [run("cometbft", "show-node-id", "--home", str(node_home(i))) for i in range(NODES)]
+    run("cometbft", "testnet", "--v", str(VALIDATORS), "--n", str(OBSERVERS), "--o", str(root))
+    node_ids = [run("cometbft", "show-node-id", "--home", str(node_home(root, i))) for i in range(NODES)]
 
     for i in range(NODES):
         p2p, rpc, app = ports(i)
         peers = ",".join(f"{node_ids[j]}@127.0.0.1:{ports(j)[0]}" for j in range(NODES) if j != i)
-        cfg = node_home(i) / "config" / "config.toml"
+        cfg = node_home(root, i) / "config" / "config.toml"
         set_toml(cfg, "", "moniker", f'"node{i}"')
         set_toml(cfg, "", "proxy_app", f'"tcp://127.0.0.1:{app}"')
         set_toml(cfg, "rpc", "laddr", f'"tcp://127.0.0.1:{rpc}"')
@@ -79,20 +80,32 @@ def main() -> None:
     # Bank keys + app_state, written once; then the identical genesis is copied to every node.
     banks = [keys.generate(bank_id) for bank_id in keys.bank_ids(VALIDATORS)]
     for b in banks:
-        keys.save(b, ROOT / "keys")
-    genesis = node_home(0) / "config" / "genesis.json"
-    keys.write_genesis(genesis, keys.app_state(banks, keys.INITIAL_BALANCE))
+        keys.save(b, root / "keys")
+    genesis = node_home(root, 0) / "config" / "genesis.json"
+    keys.write_genesis(genesis, keys.app_state(banks, keys.INITIAL_BALANCE, expiry_blocks))
     for i in range(1, NODES):
-        shutil.copy(genesis, node_home(i) / "config" / "genesis.json")
+        shutil.copy(genesis, node_home(root, i) / "config" / "genesis.json")
 
     # Bank directory: where each bank's service listens. Off-chain addressing, like a SWIFT directory.
     directory = {b.bank_id: f"http://127.0.0.1:{BANK_PORT + i}" for i, b in enumerate(banks)}
-    (ROOT / "banks.json").write_text(json.dumps(directory, indent=2))
+    (root / "banks.json").write_text(json.dumps(directory, indent=2))
 
     for i in range(NODES):
         p2p, rpc, app = ports(i)
         role = f"validator ({banks[i].bank_id})" if i < VALIDATORS else "observer"
         print(f"node{i}: {role:18} rpc {rpc}  app {app}  p2p {p2p}")
+
+
+def main() -> None:
+    """Command line entry point (dswift-localnet)."""
+    parser = argparse.ArgumentParser(description="create a local dswift network (deletes the old one)")
+    parser.add_argument("--out", type=Path, default=DEFAULT_ROOT, help="network folder")
+    parser.add_argument("--expiry-blocks", type=int, default=keys.DEFAULT_EXPIRY_BLOCKS,
+                        help="blocks until an unanswered private payment expires")
+    args = parser.parse_args()
+    out: Path = args.out
+    expiry_blocks: int = args.expiry_blocks
+    build(out, expiry_blocks)
 
 
 if __name__ == "__main__":

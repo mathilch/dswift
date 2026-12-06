@@ -110,7 +110,7 @@ class App:
         """Mempool gate: should this tx be considered for a block at all? Cheap checks against
         committed state; FinalizeBlock decides for real.
         """
-        rejected = rules.check_tx(req.tx, self.state, self.height + 1)
+        rejected = rules.check_tx(req.tx, self.state)
         if rejected is None:
             return abci.ResponseCheckTx(code=int(rules.Code.OK))
         return abci.ResponseCheckTx(code=int(rejected.code), log=rejected.log)

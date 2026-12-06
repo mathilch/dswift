@@ -187,17 +187,23 @@ def _apply(tx: SignedTx, state: State, height: int) -> State | Rejected:
 
 # ---------- entry points used by the ABCI app ----------
 
-def check_tx(raw: bytes, state: State, height: int) -> Rejected | None:
-    """Mempool admission, against committed state. The nonce check is lenient (> last), so a bank
-    can queue several txs before a block commits. `height` is the next block's height."""
+def check_tx(raw: bytes, state: State) -> Rejected | None:
+    """Mempool admission, against committed state: signature and nonce only. The nonce check is
+    lenient (> last), so a bank can queue several txs before a block commits.
+
+    No dry run of the tx itself (like Cosmos SDK's CheckTx, which runs the ante handler but not the
+    messages): CometBFT re-runs CheckTx on every mempool tx after each block, and a dry run against
+    the new state could evict a queued tx (say, the second of two payments that only fit one at a
+    time). That would leave a gap in the bank's nonces and make all its later txs fail. Executed in
+    a block instead, an invalid tx is rejected there and uses up its nonce, so the sequence stays
+    intact. Spam isn't a concern: only member banks can sign."""
     tx = _authenticate(raw, state)
     if isinstance(tx, Rejected):
         return tx
     last = state.banks[tx.signer].nonce
     if tx.nonce <= last:
         return Rejected(Code.BAD_NONCE, f"nonce {tx.nonce} already used (last {last})")
-    result = _apply(tx, state, height)  # dry run: a first filter only; FinalizeBlock decides
-    return result if isinstance(result, Rejected) else None
+    return None
 
 
 def deliver_tx(raw: bytes, state: State, height: int) -> tuple[State, Rejected | None]:

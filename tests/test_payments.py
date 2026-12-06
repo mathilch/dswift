@@ -5,7 +5,7 @@ commit, refund on rejection/expiry) and the payee's co-signing check."""
 import asyncio
 import uuid
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -38,11 +38,14 @@ DIRECTORY = {"BANKA": "http://bank-a.invalid", "BANKB": "http://bank-b.invalid"}
 
 
 class FakeChain:
-    """Answers queries from a dict and records submitted txs instead of sending them."""
+    """Answers queries from a dict and records submitted txs instead of sending them. A submitted
+    PaymentCommit or PaymentAck updates the on-chain records, as a real block would."""
 
-    def __init__(self) -> None:
+    def __init__(self, bank_id: str) -> None:
+        self.bank_id = bank_id
         self.payments: dict[bytes, ChainPayment] = {}
         self.submitted: list[TxKind] = []
+        self.gate: asyncio.Event | None = None  # if set, submissions wait for it (a tx in the mempool)
 
     async def enc_pubkey(self, bank_id: str) -> bytes:
         return KEYS[bank_id].enc_pubkey
@@ -52,6 +55,15 @@ class FakeChain:
 
     async def submit(self, kind: TxKind, cosign: Cosigner | None = None) -> TxResult:
         self.submitted.append(kind)
+        if self.gate is not None:
+            await self.gate.wait()
+        match kind:
+            case PaymentCommit(payment_id=pid, to_bank=to_bank, commitment=commitment):
+                self.payments[pid] = ChainPayment(self.bank_id, to_bank, commitment, 1, "pending")
+            case PaymentAck(payment_id=pid, accepted=accepted) if pid in self.payments:
+                self.payments[pid] = replace(self.payments[pid], status="accepted" if accepted else "rejected")
+            case _:
+                pass
         return TxResult(ok=True, code=0, height=1, log="")
 
 
@@ -80,7 +92,7 @@ def make_bank(keys_: BankKeys, path: Path, owner: str, deposit: int) -> Bank:
     store = Store(path)
     with store.transaction() as tx:
         ledger.open_account(tx, keys_.bank_id, owner, deposit)  # <BANK>-0001
-    chain = FakeChain()
+    chain = FakeChain(keys_.bank_id)
     return Bank(PaymentEngine(keys_, store, chain, DIRECTORY), store, chain)
 
 
@@ -189,7 +201,11 @@ def test_unknown_creditor_is_rejected(bank_b: Bank) -> None:
 # ---------- sender ----------
 
 def send_from_alice(bank_a: Bank, amount: int = 250) -> bytes:
-    return asyncio.run(bank_a.engine.send("BANKA-0001", "BANKB", "BANKB-0001", "Bob", amount))
+    async def go() -> bytes:
+        pid = await bank_a.engine.send("BANKA-0001", "BANKB", "BANKB-0001", "Bob", amount)
+        await asyncio.sleep(0)  # let the background first attempt (the PaymentCommit) run
+        return pid
+    return asyncio.run(go())
 
 
 def test_send_debits_commits_and_queues_payload(bank_a: Bank) -> None:
@@ -205,6 +221,26 @@ def test_send_debits_commits_and_queues_payload(bank_a: Bank) -> None:
     # Only BANKB can open the queued payload, and it is exactly what was committed to.
     opened = crypto.open_payload(B.enc_key, pid, delivery.sealed)
     assert crypto.verify_commitment(commit.commitment, opened.salt, opened.payload)
+
+
+def test_slow_commit_is_not_resubmitted(bank_a: Bank) -> None:
+    """While the first PaymentCommit is still in flight, a reconcile pass doesn't submit another."""
+    async def go() -> None:
+        gate = bank_a.chain.gate = asyncio.Event()
+        await bank_a.engine.send("BANKA-0001", "BANKB", "BANKB-0001", "Bob", 250)
+        await asyncio.sleep(0)               # the first attempt starts and waits "in the mempool"
+        await bank_a.engine.reconcile_once()  # the payment is still CREATED
+        gate.set()
+        await asyncio.sleep(0)
+    asyncio.run(go())
+    assert len(bank_a.chain.submitted) == 1
+
+
+def test_landed_commit_is_not_resubmitted(bank_a: Bank) -> None:
+    """The commit is in a block but the watcher hasn't seen it yet (still CREATED locally)."""
+    send_from_alice(bank_a)
+    asyncio.run(bank_a.engine.reconcile_once())
+    assert len(bank_a.chain.submitted) == 1
 
 
 def test_send_more_than_balance_changes_nothing(bank_a: Bank) -> None:

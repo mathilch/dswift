@@ -19,7 +19,7 @@ import asyncio
 import base64
 import logging
 import uuid
-from collections.abc import Mapping
+from collections.abc import Coroutine, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
@@ -100,9 +100,16 @@ class PaymentEngine:
         self._chain = chain
         self._directory = directory  # bank ID -> base URL of that bank's service
         self._http = httpx.AsyncClient(timeout=10)
+        # Payments with a chain submission in flight. The reconcile loop skips them, so a commit or
+        # answer that is merely slow (still in the mempool) isn't submitted a second time.
+        self._committing: set[bytes] = set()
+        self._answering: set[bytes] = set()
+        self._background: set[asyncio.Task[None]] = set()  # keeps first-attempt tasks alive
 
     async def aclose(self) -> None:
-        """Close the HTTP client used to talk to other banks."""
+        """Stop first attempts still running and close the HTTP client used to talk to other banks."""
+        for task in self._background:
+            task.cancel()
         await self._http.aclose()
 
     def _url(self, bank_id: str) -> str:
@@ -139,15 +146,36 @@ class PaymentEngine:
                 local_account=debtor_account, amount=amount, salt=salt, payload=payload,
                 status=LocalStatus.CREATED))
             tx.enqueue_delivery(uetr.bytes, to_bank, crypto.seal_payload(receiver_key, uetr.bytes, salt, payload))
-        await self._submit_commit(uetr.bytes)  # first attempt now; the reconcile loop retries if needed
+        # First attempt now, in the background: the customer gets an answer without waiting for a
+        # block (or for a halted chain). The reconcile loop retries if this attempt fails.
+        self._spawn(self._submit_commit(uetr.bytes))
         return uetr.bytes
 
+    def _spawn(self, step: Coroutine[None, None, None]) -> None:
+        """Run a first attempt in the background, keeping a reference so it isn't garbage-collected."""
+        task = asyncio.create_task(step)
+        self._background.add(task)
+        task.add_done_callback(self._background.discard)
+
     async def _submit_commit(self, payment_id: bytes) -> None:
-        """Put a CREATED payment's commitment on-chain. Idempotent."""
+        """Put a CREATED payment's commitment on-chain. Idempotent; skipped while an earlier
+        attempt is still in flight."""
+        if payment_id in self._committing:
+            return
+        self._committing.add(payment_id)
+        try:
+            await self._commit_once(payment_id)
+        finally:
+            self._committing.discard(payment_id)
+
+    async def _commit_once(self, payment_id: bytes) -> None:
+        """One attempt at _submit_commit: submit, then refund if the chain rejects it for good."""
         with self._store.transaction() as tx:
             p = tx.get_payment(payment_id)
         if p is None or p.status is not LocalStatus.CREATED:
             return
+        if await self._chain.payment(payment_id) is not None:
+            return  # landed already; the watcher just hasn't moved it to PENDING yet
         result = await self._chain.submit(PaymentCommit(
             payment_id=payment_id, to_bank=p.counterparty, commitment=crypto.commit(p.salt, p.payload)))
         if result.ok or result.code == Code.DUPLICATE_PAYMENT or result.code in _TRANSIENT:
@@ -206,10 +234,22 @@ class PaymentEngine:
                 payload=opened.payload, status=LocalStatus.RECEIVED)):
                 log.info("received payment %s: %d from %s for %s", uetr_str(payment_id), ct.amount, sender,
                          ct.creditor_account)
+        self._spawn(self._answer(payment_id))  # first attempt now; the reconcile loop retries
 
     async def _answer(self, payment_id: bytes) -> None:
         """Accept or reject a verified incoming payment on-chain. The customer is credited only when
-        the watcher sees our accepting PaymentAck in a block."""
+        the watcher sees our accepting PaymentAck in a block. Skipped while an earlier answer is in
+        flight."""
+        if payment_id in self._answering:
+            return
+        self._answering.add(payment_id)
+        try:
+            await self._answer_once(payment_id)
+        finally:
+            self._answering.discard(payment_id)
+
+    async def _answer_once(self, payment_id: bytes) -> None:
+        """One attempt at _answer."""
         with self._store.transaction() as tx:
             p = tx.get_payment(payment_id)
             if p is None or p.status is not LocalStatus.RECEIVED:
@@ -385,11 +425,10 @@ class PaymentEngine:
         with self._store.transaction() as tx:
             created = [p.payment_id for p in tx.payments(LocalStatus.CREATED)]
             received = [p.payment_id for p in tx.payments(LocalStatus.RECEIVED)]
-        for pid in created:
-            await self._submit_commit(pid)
+        # Concurrently: ChainClient pipelines submissions, so these can share blocks.
+        await asyncio.gather(*(self._submit_commit(pid) for pid in created))
         await self._deliver()
-        for pid in received:
-            await self._answer(pid)
+        await asyncio.gather(*(self._answer(pid) for pid in received))
 
     async def run(self) -> None:
         """Forever: finish whatever is unfinished (after a crash, after a network error, ...)."""

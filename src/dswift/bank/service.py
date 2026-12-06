@@ -228,6 +228,8 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
             to_bank=req.to_bank, amount=req.amount,
             debtor_account=req.from_account, creditor_account=req.to_account,
         ))
+        if result.code is None:  # outcome unknown: it may still land, so refunding could pay twice
+            raise HTTPException(status_code=503, detail=f"payment submitted, outcome unknown: {result.log}")
         if not result.ok:
             with store.transaction() as tx:
                 ledger.credit(tx, req.from_account, req.amount)  # ... and give it back if the chain refused

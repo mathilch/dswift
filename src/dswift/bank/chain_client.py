@@ -1,15 +1,33 @@
-"""A bank's connection to its own CometBFT node: queries and signed tx submission."""
+"""A bank's connection to its own CometBFT node: queries and signed tx submission.
+
+Submission is pipelined: a tx goes to the node's mempool with broadcast_tx_sync (CheckTx only, a few
+ms), and a background tracker watches new blocks for it. So a bank can have many txs in flight and
+several can share one block, instead of one tx per block.
+
+Nonces come from a local counter, because the chain's committed nonce lags behind the txs still in
+the mempool. Txs are broadcast to our own node in nonce order, under a lock. Whenever the counter
+might be wrong (a BAD_NONCE, a timeout, a lost connection), it is marked stale; the next submission
+waits for every in-flight tx to land or time out, then re-reads the nonce from the chain.
+"""
 import asyncio
 import base64
+import hashlib
 import json
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import cast
 
 import httpx
 
+from dswift.chain.rules import Code
 from dswift.core.keys import BankKeys
 from dswift.core.tx import TxKind, encode_body, encode_tx
+
+SUBMIT_TIMEOUT = 30.0  # seconds a tx may take to land in a block before we stop waiting
+TRACK_INTERVAL = 0.2   # seconds between checks for new blocks while txs are in flight
+
+log = logging.getLogger("dswift.chain_client")
 
 
 def field(obj: object, *path: str) -> object:
@@ -47,14 +65,28 @@ type Cosigner = Callable[[bytes], Awaitable[bytes]]  # body bytes -> the other b
 
 
 class ChainClient:
-    def __init__(self, rpc: str, keys: BankKeys) -> None:
-        """One HTTP client to this bank's own node, plus the lock that keeps our nonces in order."""
-        self._http = httpx.AsyncClient(base_url=rpc, timeout=30)
+    def __init__(self, rpc: str, keys: BankKeys, *, timeout: float = SUBMIT_TIMEOUT,
+                 poll: float = TRACK_INTERVAL, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        """One HTTP client to this bank's own node (tests pass a fake `transport`), the nonce
+        counter, and the txs we are waiting for, by hash."""
+        self._http = httpx.AsyncClient(base_url=rpc, timeout=30, transport=transport)
         self._keys = keys
-        self._lock = asyncio.Lock()  # one submission at a time, so nonces are used in order
+        self._timeout = timeout
+        self._poll = poll
+        self._lock = asyncio.Lock()       # nonce assignment + broadcast, so the node sees nonce order
+        self._next_nonce = 0
+        self._stale = True                # re-read the nonce from the chain before the next tx
+        self._in_flight = 0
+        self._idle = asyncio.Event()      # set when nothing is in flight
+        self._idle.set()
+        self._waiters: dict[bytes, asyncio.Future[TxResult]] = {}  # tx hash -> its block result
+        self._tracker: asyncio.Task[None] | None = None
+        self._scanned = 0                 # the tracker has looked at every block up to here
 
     async def aclose(self) -> None:
-        """Close the HTTP connection to the node (on shutdown)."""
+        """Stop the block tracker and close the HTTP connection to the node (on shutdown)."""
+        if self._tracker is not None:
+            self._tracker.cancel()
         await self._http.aclose()
 
     async def _query(self, path: str) -> object | None:
@@ -93,25 +125,118 @@ class ChainClient:
         return ChainPayment(sender, receiver, bytes.fromhex(commitment), height, status)
 
     async def submit(self, kind: TxKind, cosign: Cosigner | None = None) -> TxResult:
-        """Sign a tx with this bank's key and wait until it is in a block. With `cosign`, the body
-        is first sent for the other bank's signature (Settle), all under the nonce lock.
+        """Sign a tx with this bank's key, put it in our node's mempool, and wait until it is in a
+        block. With `cosign`, the body is first sent for the other bank's signature (Settle).
 
-        Each submission waits for its block (~1 s) before the next starts. Simple and nonce-safe,
-        but too slow for load tests; step 8 needs a local nonce counter and broadcast_tx_sync."""
+        Result: ok=True, or the app's rejection code (from CheckTx or from the block), or code=None
+        when the outcome is unknown (not in a block within the timeout, node unreachable). An
+        unknown outcome is not a rejection: the tx may still land later, so callers retry
+        idempotently instead of undoing anything.
+        """
         async with self._lock:
-            nonce = (await self.bank_info(self._keys.bank_id))["nonce"]
-            if not isinstance(nonce, int):
-                raise ChainError("query returned no nonce")
-            body = encode_body(self._keys.bank_id, nonce + 1, kind)
+            if self._stale:
+                await self._idle.wait()  # in-flight txs land or time out, so the chain's nonce is final
+                nonce = (await self.bank_info(self._keys.bank_id))["nonce"]
+                if not isinstance(nonce, int):
+                    raise ChainError("query returned no nonce")
+                self._next_nonce, self._stale = nonce + 1, False
+            nonce = self._next_nonce
+            body = encode_body(self._keys.bank_id, nonce, kind)
             co_signature = await cosign(body) if cosign is not None else b""
             tx = encode_tx(body, self._keys.sign_key.sign(body), co_signature)
-            resp: object = (await self._http.get("/broadcast_tx_commit", params={"tx": "0x" + tx.hex()})).json()
-        if field(resp, "error") is not None:
-            return TxResult(ok=False, code=None, height=None, log=f"rpc error: {field(resp, 'error')}")
-        for stage in ("check_tx", "tx_result"):  # mempool admission, then execution in the block
-            code = field(resp, "result", stage, "code")
-            if code not in (0, None):
-                return TxResult(ok=False, code=code if isinstance(code, int) else None, height=None,
-                                log=str(field(resp, "result", stage, "log")))
-        height = field(resp, "result", "height")
-        return TxResult(ok=True, code=0, height=int(height) if isinstance(height, str) else None, log="")
+            tx_hash = hashlib.sha256(tx).digest()  # CometBFT's tx hash
+            await self._start_tracker()             # before the broadcast, so no block is missed
+            waiter = self._waiters.setdefault(tx_hash, asyncio.get_running_loop().create_future())
+            refused = await self._broadcast(tx)
+            if refused is not None:  # not in the mempool, so the nonce is still free
+                if not waiter.done():
+                    self._waiters.pop(tx_hash, None)
+                return refused
+            self._next_nonce = nonce + 1
+            self._in_flight += 1
+            self._idle.clear()
+        try:
+            result = await asyncio.wait_for(asyncio.shield(waiter), self._timeout)
+        except TimeoutError:
+            self._waiters.pop(tx_hash, None)
+            self._stale = True  # it may have been dropped, leaving a gap in our nonces
+            return TxResult(ok=False, code=None, height=None, log=f"not in a block after {self._timeout:.0f} s")
+        finally:
+            self._in_flight -= 1
+            if self._in_flight == 0:
+                self._idle.set()
+        if result.code == Code.BAD_NONCE:
+            self._stale = True
+        return result
+
+    async def _broadcast(self, tx: bytes) -> TxResult | None:
+        """Hand the tx to our node's mempool (runs CheckTx only). None if it is in the mempool now;
+        otherwise the reason it isn't."""
+        try:
+            resp: object = (await self._http.get("/broadcast_tx_sync", params={"tx": "0x" + tx.hex()})).json()
+        except httpx.HTTPError as e:
+            self._stale = True  # we can't tell whether the node got it
+            return TxResult(ok=False, code=None, height=None, log=f"node unreachable: {e}")
+        error = field(resp, "error")
+        if error is not None:
+            if "already exists in cache" in str(field(error, "data")):
+                return None  # the same bytes were sent before (a retry): wait for that copy
+            return TxResult(ok=False, code=None, height=None, log=f"rpc error: {error}")  # e.g. mempool full
+        code = field(resp, "result", "code")
+        if code in (0, None):
+            return None
+        if code == Code.BAD_NONCE:
+            self._stale = True
+        return TxResult(ok=False, code=code if isinstance(code, int) else None, height=None,
+                        log=str(field(resp, "result", "log")))
+
+    async def _latest_height(self) -> int:
+        resp: object = (await self._http.get("/status")).json()
+        height = field(resp, "result", "sync_info", "latest_block_height")
+        if not isinstance(height, str):
+            raise ChainError(f"no height in status: {field(resp, 'error')}")
+        return int(height)
+
+    async def _start_tracker(self) -> None:
+        """Start the block tracker on first use, from the current height: a tx broadcast after this
+        can only land in a later block."""
+        if self._tracker is None or self._tracker.done():
+            self._scanned = await self._latest_height()
+            self._tracker = asyncio.create_task(self._track())
+
+    async def _track(self) -> None:
+        """Forever: look at each new block and resolve the waiters of the txs in it. With nothing
+        in flight it just skips ahead (a tx broadcast later can't be in a block we skipped)."""
+        while True:
+            try:
+                latest = await self._latest_height()
+                if not self._waiters:
+                    self._scanned = max(self._scanned, latest)
+                while self._scanned < latest and self._waiters:
+                    await self._resolve(self._scanned + 1)
+                    self._scanned += 1
+            except (httpx.HTTPError, ChainError) as e:
+                log.warning("block tracker: node unreachable or incomplete (%s); retrying", e)
+            except Exception:
+                log.exception("block tracker failed; retrying")  # keep tracking: waiters depend on it
+            await asyncio.sleep(self._poll)
+
+    async def _resolve(self, height: int) -> None:
+        """Match one block's txs against our waiters and hand each its result."""
+        block: object = (await self._http.get("/block", params={"height": height})).json()
+        results: object = (await self._http.get("/block_results", params={"height": height})).json()
+        if field(block, "result", "block") is None or field(results, "result") is None:
+            raise ChainError(f"block {height} unavailable")
+        raw_txs = field(block, "result", "block", "data", "txs")
+        tx_results = field(results, "result", "txs_results")
+        if not isinstance(raw_txs, list) or not isinstance(tx_results, list):
+            return  # empty block: both are null
+        for raw, res in zip(cast(list[object], raw_txs), cast(list[object], tx_results), strict=True):
+            if not isinstance(raw, str):
+                continue
+            waiter = self._waiters.pop(hashlib.sha256(base64.b64decode(raw)).digest(), None)
+            if waiter is None or waiter.done():
+                continue
+            code = field(res, "code")
+            code = code if isinstance(code, int) else 0  # CometBFT's JSON omits a zero code
+            waiter.set_result(TxResult(ok=code == 0, code=code, height=height, log=str(field(res, "log") or "")))
