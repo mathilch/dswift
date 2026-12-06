@@ -1,6 +1,9 @@
 """A bank's service: customer-facing HTTP API, connected to the bank's own CometBFT node.
 
   uv run dswift-bank --bank BANKA --port 8000 --rpc http://127.0.0.1:26657
+
+All endpoints are `async def`, so they run on the event loop's single thread, like the watcher.
+That's what makes the one-SQLite-connection, no-locks design safe.
 """
 import argparse
 import asyncio
@@ -13,12 +16,14 @@ import uvicorn
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from dswift.bank import ledger
 from dswift.bank.chain_client import ChainClient
-from dswift.bank.ledger import Account, Ledger, LedgerError, UnknownAccount
-from dswift.bank.watcher import follow_chain
+from dswift.bank.ledger import LedgerError, UnknownAccount
+from dswift.bank.store import Account, Store, Tx
+from dswift.bank.watcher import Block, follow_chain
 from dswift.core import keys
 from dswift.core.keys import BankKeys
-from dswift.core.tx import PublicPayment, SignedTx
+from dswift.core.tx import PublicPayment
 
 log = logging.getLogger("dswift.bank")
 
@@ -58,68 +63,78 @@ def _http_error(e: LedgerError) -> HTTPException:
 
 # ---------- the service ----------
 
-def create_app(bank_keys: BankKeys, rpc: str) -> FastAPI:
+def create_app(bank_keys: BankKeys, rpc: str, store: Store) -> FastAPI:
     bank_id = bank_keys.bank_id
-    ledger = Ledger(bank_id)
     chain = ChainClient(rpc, bank_keys)
 
-    async def on_tx(tx: SignedTx) -> None:
-        """React to committed txs: credit our customers for public payments addressed to us."""
-        match tx.kind:
-            case PublicPayment(to_bank=to_bank, amount=amount, creditor_account=creditor) if (
-                to_bank == bank_id and creditor
-            ):
-                try:
-                    ledger.credit(creditor, amount)
-                    log.info("credited %s with %d from %s", creditor, amount, tx.signer)
-                except LedgerError:
-                    # The money is in our settlement account but the customer doesn't exist.
-                    log.warning("unknown creditor %s: %d from %s held in suspense", creditor, amount, tx.signer)
-            case _:
-                pass  # not for us, or not a kind we handle yet
+    def handle_block(tx: Tx, block: Block) -> None:
+        """Apply a committed block's effects for this bank. Runs inside the block's DB transaction."""
+        for signed in block.txs:
+            match signed.kind:
+                case PublicPayment(to_bank=to_bank, amount=amount, creditor_account=creditor) if (
+                    to_bank == bank_id and creditor
+                ):
+                    try:
+                        ledger.credit(tx, creditor, amount)
+                        log.info("block %d: credited %s with %d from %s", block.height, creditor, amount, signed.signer)
+                    except LedgerError:
+                        # The money is in our settlement account but the customer doesn't exist.
+                        log.warning("block %d: unknown creditor %s: %d from %s held in suspense",
+                                    block.height, creditor, amount, signed.signer)
+                case _:
+                    pass  # not for us, or handled in step 5e
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
-        watcher = asyncio.create_task(follow_chain(rpc, on_tx))
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
+        log.info("resuming after block %d", store.last_height())
+        watcher = asyncio.create_task(follow_chain(rpc, store, handle_block))
         yield
         watcher.cancel()
         await chain.aclose()
+        store.close()
 
     app = FastAPI(title=f"dswift bank {bank_id}", lifespan=lifespan)
 
     @app.post("/accounts")
-    def open_account(req: OpenAccountRequest) -> AccountView:
+    async def open_account(req: OpenAccountRequest) -> AccountView:
         try:
-            return _view(ledger.open(req.owner, req.deposit))
+            with store.transaction() as tx:
+                return _view(ledger.open_account(tx, bank_id, req.owner, req.deposit))
         except LedgerError as e:
             raise _http_error(e) from e
 
     @app.get("/accounts")
-    def list_accounts() -> list[AccountView]:
-        return [_view(a) for a in ledger.accounts()]
+    async def list_accounts() -> list[AccountView]:
+        with store.transaction() as tx:
+            return [_view(a) for a in ledger.accounts(tx)]
 
     @app.get("/accounts/{account_id}")
-    def get_account(account_id: str) -> AccountView:
+    async def get_account(account_id: str) -> AccountView:
         try:
-            return _view(ledger.get(account_id))
+            with store.transaction() as tx:
+                return _view(ledger.get(tx, account_id))
         except LedgerError as e:
             raise _http_error(e) from e
 
     @app.post("/transfers")
     async def transfer(req: TransferRequest) -> TransferView:
         try:
-            if req.to_bank == bank_id:
-                ledger.transfer(req.from_account, req.to_account, req.amount)
-                return TransferView(status="internal", block=None)
-            ledger.debit(req.from_account, req.amount)  # take the money first ...
+            with store.transaction() as tx:
+                if req.to_bank == bank_id:
+                    ledger.transfer(tx, req.from_account, req.to_account, req.amount)
+                    return TransferView(status="internal", block=None)
+                ledger.debit(tx, req.from_account, req.amount)  # take the money first (committed) ...
         except LedgerError as e:
             raise _http_error(e) from e
+        # Known gap for public payments: a crash right here loses the debit. Private payments (5e)
+        # close it with a stored payment record that is re-submitted after a restart.
         result = await chain.submit(PublicPayment(
             to_bank=req.to_bank, amount=req.amount,
             debtor_account=req.from_account, creditor_account=req.to_account,
         ))
         if not result.ok:
-            ledger.credit(req.from_account, req.amount)  # ... and give it back if the chain refused
+            with store.transaction() as tx:
+                ledger.credit(tx, req.from_account, req.amount)  # ... and give it back if the chain refused
             raise HTTPException(status_code=409, detail=f"chain rejected payment: {result.log}")
         return TransferView(status="settled on-chain", block=result.height)
 
@@ -132,14 +147,18 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--rpc", default="http://127.0.0.1:26657", help="this bank's own CometBFT node")
     parser.add_argument("--keys", type=Path, default=Path("localnet/keys"))
+    parser.add_argument("--db", type=Path, help="SQLite file (default: localnet/banks/<bank>.sqlite)")
     args = parser.parse_args()
     # Typed locals: argparse attributes are untyped.
     bank: str = args.bank
     port: int = args.port
     rpc: str = args.rpc
     key_dir: Path = args.keys
+    db_arg: Path | None = args.db
+    db = db_arg if db_arg is not None else Path("localnet/banks") / f"{bank}.sqlite"
     logging.basicConfig(level=logging.INFO)
-    uvicorn.run(create_app(keys.load(key_dir / f"{bank}.json"), rpc), host="127.0.0.1", port=port)
+    app = create_app(keys.load(key_dir / f"{bank}.json"), rpc, Store(db))
+    uvicorn.run(app, host="127.0.0.1", port=port)
 
 
 if __name__ == "__main__":
