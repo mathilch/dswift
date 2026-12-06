@@ -3,6 +3,7 @@
 Run from the project root:  uv run python -m dswift.localnet
 Node i uses ports p2p 26656+10i, rpc 26657+10i, app 26658+10i. The last node is the observer.
 """
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -10,6 +11,7 @@ from pathlib import Path
 from dswift.core import keys
 
 ROOT = Path("localnet")
+BANK_PORT = 8000  # bank i's service listens on BANK_PORT + i (see run_localnet.sh)
 VALIDATORS = 4
 OBSERVERS = 1
 NODES = VALIDATORS + OBSERVERS
@@ -75,6 +77,10 @@ def main() -> None:
     keys.write_genesis(genesis, keys.app_state(banks, keys.INITIAL_BALANCE))
     for i in range(1, NODES):
         shutil.copy(genesis, node_home(i) / "config" / "genesis.json")
+
+    # Bank directory: where each bank's service listens. Off-chain addressing, like a SWIFT directory.
+    directory = {b.bank_id: f"http://127.0.0.1:{BANK_PORT + i}" for i, b in enumerate(banks)}
+    (ROOT / "banks.json").write_text(json.dumps(directory, indent=2))
 
     for i in range(NODES):
         p2p, rpc, app = ports(i)

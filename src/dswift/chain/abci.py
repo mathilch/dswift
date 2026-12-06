@@ -133,7 +133,8 @@ class App:
             bank = self.state.banks.get(req.path.removeprefix("/bank/"))
             if bank is None:
                 return abci.ResponseQuery(code=1, log="unknown bank", height=self.height)
-            value: dict[str, object] = {"id": bank.bank_id, "balance": bank.balance, "nonce": bank.nonce}
+            value: dict[str, object] = {"id": bank.bank_id, "balance": bank.balance, "nonce": bank.nonce,
+                                        "enc_pubkey": bank.enc_pubkey.hex()}
         elif req.path.startswith("/payment/"):
             try:
                 pid = bytes.fromhex(req.path.removeprefix("/payment/"))

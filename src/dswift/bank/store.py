@@ -65,7 +65,7 @@ class LocalStatus(StrEnum):
     """A payment's status as this bank sees it (the chain's status plus local-only steps)."""
     CREATED = "created"    # out: customer debited and payment stored, not yet committed on-chain
     PENDING = "pending"    # out: committed on-chain, waiting for the receiver's answer
-    RECEIVED = "received"  # in: payload received, not yet verified against the chain
+    RECEIVED = "received"  # in: payload received and verified against the on-chain commitment, not yet answered
     ACCEPTED = "accepted"
     REJECTED = "rejected"
     EXPIRED = "expired"
