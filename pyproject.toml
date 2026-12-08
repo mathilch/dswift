@@ -1,14 +1,13 @@
 [project]
 name = "dswift"
 version = "0.1.0"
-description = "Add your description here"
+description = "Decentralized SWIFT: private interbank payments on a CometBFT chain"
 readme = "README.md"
 authors = [
     { name = "mathi" }
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "cryptography>=51.0.1",
     "defusedxml>=0.7.1",
     "fastapi>=0.165.2",
     "httpx>=0.29.0",
@@ -21,6 +20,7 @@ dependencies = [
 [project.scripts]
 dswift = "dswift.tools.cli:main"
 dswift-localnet = "dswift.tools.localnet:main"
+dswift-app = "dswift.chain.abci:main"
 dswift-bank = "dswift.bank.service:main"
 dswift-faults = "dswift.tools.faults:main"
 dswift-load = "dswift.tools.load:main"

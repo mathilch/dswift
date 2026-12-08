@@ -17,9 +17,9 @@ import random
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import cast
 
 from dswift.core import curve, pedersen
+from dswift.core.jsonpath import get_bool, get_hex, get_int, get_list, get_str
 from dswift.core.pedersen import RangeProof, RangeProofError
 
 MIN_LEAVES = 4
@@ -190,19 +190,10 @@ def proof_to_json(proof: InclusionProof) -> dict[str, object]:
 def proof_from_json(data: object) -> InclusionProof:
     """Parse and type-check a proof received as JSON. Raises ProofError if malformed."""
     try:
-        d = cast(dict[str, object], data)
-        account, balance, blinding, salt, path = d["account_id"], d["balance"], d["blinding"], d["salt"], d["path"]
-        if not (isinstance(account, str) and isinstance(balance, int) and isinstance(blinding, str)
-                and isinstance(salt, str) and isinstance(path, list)):
-            raise ProofError("proof has missing or mistyped fields")
-        steps: list[PathStep] = []
-        for raw in cast(list[object], path):
-            s = cast(dict[str, object], raw)
-            left, h, c, rp = s["sibling_on_left"], s["hash"], s["commitment"], s["range_proof"]
-            if not (isinstance(left, bool) and isinstance(h, str) and isinstance(c, str) and isinstance(rp, str)):
-                raise ProofError("path step has missing or mistyped fields")
-            steps.append(PathStep(left, bytes.fromhex(h), bytes.fromhex(c), base64.b64decode(rp, validate=True)))
-        return InclusionProof(account, balance, curve.scalar_from_bytes(bytes.fromhex(blinding)),
-                              bytes.fromhex(salt), tuple(steps))
-    except (KeyError, TypeError, ValueError) as e:
+        steps = tuple(PathStep(get_bool(s, "sibling_on_left"), get_hex(s, "hash"), get_hex(s, "commitment"),
+                               base64.b64decode(get_str(s, "range_proof"), validate=True))
+                      for s in get_list(data, "path"))
+        return InclusionProof(get_str(data, "account_id"), get_int(data, "balance"),
+                              curve.scalar_from_bytes(get_hex(data, "blinding")), get_hex(data, "salt"), steps)
+    except ValueError as e:  # JsonError, bad base64, or a non-canonical scalar
         raise ProofError(f"malformed proof: {e}") from e

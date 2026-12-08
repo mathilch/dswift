@@ -43,6 +43,10 @@ CREATE TABLE IF NOT EXISTS outbox (                     -- sealed payloads not y
 """
 
 
+_ACCOUNT_COLUMNS = "account_id, owner, balance"
+_PAYMENT_COLUMNS = "payment_id, direction, counterparty, local_account, amount, salt, payload, status"
+
+
 class StoreError(Exception):
     """The database returned something that doesn't match the schema."""
 
@@ -162,13 +166,13 @@ class Tx:
 
     def insert_account(self, account: Account) -> None:
         """Add a new account. Fails if the ID already exists."""
-        self._conn.execute("INSERT INTO accounts (account_id, owner, balance) VALUES (?, ?, ?)",
+        self._conn.execute(f"INSERT INTO accounts ({_ACCOUNT_COLUMNS}) VALUES (?, ?, ?)",
                            (account.account_id, account.owner, account.balance))
 
     def get_account(self, account_id: str) -> Account | None:
         """One account, or None."""
         row: tuple[object, ...] | None = self._conn.execute(
-            "SELECT account_id, owner, balance FROM accounts WHERE account_id = ?", (account_id,)).fetchone()
+            f"SELECT {_ACCOUNT_COLUMNS} FROM accounts WHERE account_id = ?", (account_id,)).fetchone()
         return None if row is None else _account(row)
 
     def set_balance(self, account_id: str, balance: int) -> None:
@@ -178,7 +182,7 @@ class Tx:
     def accounts(self) -> list[Account]:
         """All accounts, sorted by ID."""
         rows: list[tuple[object, ...]] = self._conn.execute(
-            "SELECT account_id, owner, balance FROM accounts ORDER BY account_id").fetchall()
+            f"SELECT {_ACCOUNT_COLUMNS} FROM accounts ORDER BY account_id").fetchall()
         return [_account(r) for r in rows]
 
     # --- payments ---
@@ -186,9 +190,7 @@ class Tx:
     def insert_payment(self, p: StoredPayment) -> bool:
         """Store a payment. False if one with this ID already exists (e.g. a payload delivered twice)."""
         cur = self._conn.execute(
-            "INSERT OR IGNORE INTO payments "
-            "(payment_id, direction, counterparty, local_account, amount, salt, payload, status) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            f"INSERT OR IGNORE INTO payments ({_PAYMENT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (p.payment_id, p.direction.value, p.counterparty, p.local_account, p.amount,
              p.salt, p.payload, p.status.value))
         return cur.rowcount == 1
@@ -196,8 +198,7 @@ class Tx:
     def get_payment(self, payment_id: bytes) -> StoredPayment | None:
         """One payment by ID, or None."""
         row: tuple[object, ...] | None = self._conn.execute(
-            "SELECT payment_id, direction, counterparty, local_account, amount, salt, payload, status "
-            "FROM payments WHERE payment_id = ?", (payment_id,)).fetchone()
+            f"SELECT {_PAYMENT_COLUMNS} FROM payments WHERE payment_id = ?", (payment_id,)).fetchone()
         return None if row is None else _payment(row)
 
     def set_payment_status(self, payment_id: bytes, status: LocalStatus) -> None:
@@ -206,8 +207,7 @@ class Tx:
 
     def payments(self, status: LocalStatus | None = None) -> list[StoredPayment]:
         """All payments, or only those with `status`, sorted by ID."""
-        query = ("SELECT payment_id, direction, counterparty, local_account, amount, salt, payload, status "
-                 "FROM payments")
+        query = f"SELECT {_PAYMENT_COLUMNS} FROM payments"
         rows: list[tuple[object, ...]] = (
             self._conn.execute(query + " ORDER BY payment_id").fetchall() if status is None
             else self._conn.execute(query + " WHERE status = ? ORDER BY payment_id", (status.value,)).fetchall())

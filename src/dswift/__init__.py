@@ -1,10 +1,10 @@
 """dswift: a permissioned blockchain for private interbank payments ("decentralized SWIFT").
 
 Packages:
-  core   shared by everyone: transaction types, keys, payload crypto, pacs.008 messages
+  core   shared by everyone: transaction types, keys, payload crypto, pacs.008, proof of liabilities
   chain  the ABCI app every validator runs: deterministic rules, no clock, no network
   bank   a bank's service: customer accounts, HTTP API, chain watcher, private payment flows
-  tools  command line tools: local network setup, admin CLI
+  tools  command line tools: the local network, the dswift CLI, fault scenarios, load generator
 
 How a private payment flows (Alice at BANKA pays Bob at BANKB):
   1. BANKA debits Alice and stores the payment             (bank.payments.PaymentEngine.send)

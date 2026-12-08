@@ -7,7 +7,9 @@ import json
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
-from typing import Self, cast
+from typing import Self
+
+from dswift.core.jsonpath import JsonError, get_hex, get_int, get_list, get_str
 
 
 @dataclass(frozen=True)
@@ -101,39 +103,52 @@ class State:
 EMPTY = State(Params(payment_expiry_blocks=0), banks={}, payments={})  # before InitChain
 
 
-class GenesisError(Exception):
-    """genesis.json app_state is missing or malformed."""
-
-
-def _as_dict(value: object, what: str) -> dict[str, object]:
-    """The value as a JSON object, or GenesisError."""
-    if not isinstance(value, dict):
-        raise GenesisError(f"{what}: expected a JSON object")
-    return cast(dict[str, object], value)
-
+# ---------- JSON: genesis in, query views out (abci.App.query writes them, clients read them) ----------
 
 def from_genesis(app_state_bytes: bytes) -> State:
-    """Build the initial state from the app_state that CometBFT passes to InitChain."""
-    root = _as_dict(json.loads(app_state_bytes), "app_state")
-
-    params = _as_dict(root.get("params"), "app_state.params")
-    expiry = params.get("payment_expiry_blocks")
-    if not isinstance(expiry, int) or expiry <= 0:
-        raise GenesisError("app_state.params.payment_expiry_blocks: expected a positive integer")
-
-    entries = root.get("banks")
-    if not isinstance(entries, list):
-        raise GenesisError("app_state.banks: expected a list")
+    """Build the initial state from the app_state that CometBFT passes to InitChain. Raises
+    JsonError if it is malformed."""
+    root: object = json.loads(app_state_bytes)
+    expiry = get_int(root, "params", "payment_expiry_blocks")
+    if expiry <= 0:
+        raise JsonError("params.payment_expiry_blocks: must be positive")
     banks: dict[str, Bank] = {}
-    for i, entry_raw in enumerate(cast(list[object], entries)):
-        entry = _as_dict(entry_raw, f"banks[{i}]")
-        bank_id, sign = entry.get("id"), entry.get("sign_pubkey")
-        enc, balance = entry.get("enc_pubkey"), entry.get("balance")
-        if not (isinstance(bank_id, str) and isinstance(sign, str)
-                and isinstance(enc, str) and isinstance(balance, int)):
-            raise GenesisError(f"banks[{i}]: missing or invalid fields")
-        if bank_id in banks:
-            raise GenesisError(f"duplicate bank {bank_id}")
-        banks[bank_id] = Bank(bank_id, bytes.fromhex(sign), bytes.fromhex(enc), balance, nonce=0)
-
+    for entry in get_list(root, "banks"):
+        bank = Bank(get_str(entry, "id"), get_hex(entry, "sign_pubkey"), get_hex(entry, "enc_pubkey"),
+                    get_int(entry, "balance"), nonce=0)
+        if bank.bank_id in banks:
+            raise JsonError(f"banks: duplicate bank {bank.bank_id}")
+        banks[bank.bank_id] = bank
     return State(Params(payment_expiry_blocks=expiry), banks, payments={})
+
+
+def bank_to_json(b: Bank) -> dict[str, object]:
+    return {"id": b.bank_id, "sign_pubkey": b.sign_pubkey.hex(), "enc_pubkey": b.enc_pubkey.hex(),
+            "balance": b.balance, "nonce": b.nonce}
+
+
+def bank_from_json(data: object) -> Bank:
+    """Inverse of bank_to_json. Raises ValueError (JsonError) if malformed; likewise below."""
+    return Bank(get_str(data, "id"), get_hex(data, "sign_pubkey"), get_hex(data, "enc_pubkey"),
+                get_int(data, "balance"), get_int(data, "nonce"))
+
+
+def payment_to_json(p: Payment) -> dict[str, object]:
+    return {"payment_id": p.payment_id.hex(), "sender": p.sender, "receiver": p.receiver,
+            "commitment": p.commitment.hex(), "committed_height": p.committed_height, "status": p.status.value}
+
+
+def payment_from_json(data: object) -> Payment:
+    return Payment(get_hex(data, "payment_id"), get_str(data, "sender"), get_str(data, "receiver"),
+                   get_hex(data, "commitment"), get_int(data, "committed_height"),
+                   PaymentStatus(get_str(data, "status")))
+
+
+def audit_to_json(a: AuditRoot) -> dict[str, object]:
+    return {"bank_id": a.bank_id, "height": a.height, "root_hash": a.root_hash.hex(),
+            "commitment": a.commitment.hex(), "total": a.total, "blinding": a.blinding.hex()}
+
+
+def audit_from_json(data: object) -> AuditRoot:
+    return AuditRoot(get_str(data, "bank_id"), get_int(data, "height"), get_hex(data, "root_hash"),
+                     get_hex(data, "commitment"), get_int(data, "total"), get_hex(data, "blinding"))

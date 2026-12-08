@@ -8,8 +8,10 @@ from collections.abc import Awaitable, Callable
 
 import httpx
 
-from dswift.bank.chain_client import ChainClient, TxResult
+from dswift.bank.chain_client import ChainClient
+from dswift.bank.node import NodeClient, TxResult
 from dswift.chain.rules import Code
+from dswift.chain.state import Bank, bank_to_json
 from dswift.core import keys
 from dswift.core.tx import PublicPayment, decode_tx
 
@@ -45,7 +47,8 @@ class FakeNode:
         params = request.url.params
         match request.url.path:
             case "/abci_query":
-                value = base64.b64encode(json.dumps({"nonce": self.nonce}).encode()).decode()
+                bank = Bank("BANKA", A.sign_pubkey, A.enc_pubkey, balance=0, nonce=self.nonce)
+                value = base64.b64encode(json.dumps(bank_to_json(bank)).encode()).decode()
                 return httpx.Response(200, json={"result": {"response": {"value": value}}})
             case "/status":
                 return httpx.Response(200, json={"result": {"sync_info": {"latest_block_height": str(self.height)}}})
@@ -64,7 +67,8 @@ class FakeNode:
                 return httpx.Response(200, json={"result": {"code": 0}})
             case "/block":
                 txs = [base64.b64encode(tx).decode() for tx, _ in self.blocks.get(int(params["height"]), [])]
-                return httpx.Response(200, json={"result": {"block": {"data": {"txs": txs or None}}}})
+                header = {"time": "2026-12-08T12:00:00.123456789Z"}
+                return httpx.Response(200, json={"result": {"block": {"header": header, "data": {"txs": txs or None}}}})
             case "/block_results":
                 codes = [{"code": code} for _, code in self.blocks.get(int(params["height"]), [])]
                 return httpx.Response(200, json={"result": {"txs_results": codes or None}})
@@ -81,12 +85,12 @@ def run(test: Callable[[FakeNode, ChainClient], Awaitable[None]], timeout: float
     node = FakeNode()
 
     async def go() -> None:
-        client = ChainClient("http://node.test", A, timeout=timeout, poll=0.01,
-                             transport=httpx.MockTransport(node.handle))
-        try:
-            await test(node, client)
-        finally:
-            await client.aclose()
+        async with NodeClient("http://node.test", transport=httpx.MockTransport(node.handle)) as rpc:
+            client = ChainClient(rpc, A, timeout=timeout, poll=0.01)
+            try:
+                await test(node, client)
+            finally:
+                await client.aclose()
     asyncio.run(go())
     return node
 

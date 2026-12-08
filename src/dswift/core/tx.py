@@ -2,7 +2,6 @@
 
 This is the only module that imports protobuf; the rest of the app works with these dataclasses.
 """
-
 from dataclasses import dataclass
 from typing import assert_never
 
@@ -87,28 +86,19 @@ def _decode_kind(body: tx_pb2.TxBody) -> TxKind:
         case "public_payment":
             p = body.public_payment
             return PublicPayment(to_bank=p.to_bank, amount=p.amount,
-                                 debtor_account=p.debtor_account, creditor_account=p.creditor_account)        
+                                 debtor_account=p.debtor_account, creditor_account=p.creditor_account)
         case "payment_commit":
             c = body.payment_commit
-            return PaymentCommit(
-                payment_id=c.payment_id, to_bank=c.to_bank, commitment=c.commitment
-            )
+            return PaymentCommit(payment_id=c.payment_id, to_bank=c.to_bank, commitment=c.commitment)
         case "payment_ack":
             a = body.payment_ack
-            return PaymentAck(
-                payment_id=a.payment_id, accepted=a.accepted, reason=a.reason
-            )
+            return PaymentAck(payment_id=a.payment_id, accepted=a.accepted, reason=a.reason)
         case "settle":
             s = body.settle
-            return Settle(
-                payer=s.payer,
-                payee=s.payee,
-                amount=s.amount,
-                payment_ids=tuple(s.payment_ids),
-            )
+            return Settle(payer=s.payer, payee=s.payee, amount=s.amount, payment_ids=tuple(s.payment_ids))
         case "post_audit_root":
-            a = body.post_audit_root
-            return PostAuditRoot(root_hash=a.root_hash, commitment=a.commitment, total=a.total, blinding=a.blinding)
+            r = body.post_audit_root
+            return PostAuditRoot(root_hash=r.root_hash, commitment=r.commitment, total=r.total, blinding=r.blinding)
         case None:
             raise TxDecodeError("tx body has no kind")
         case other:
@@ -122,14 +112,8 @@ def decode_tx(raw: bytes) -> SignedTx:
         body = tx_pb2.TxBody.FromString(envelope.body)
     except ProtoDecodeError as e:
         raise TxDecodeError("malformed tx bytes") from e
-    return SignedTx(
-        signer=body.signer,
-        nonce=body.nonce,
-        kind=_decode_kind(body),
-        body_bytes=envelope.body,
-        signature=envelope.signature,
-        co_signature=envelope.co_signature,
-    )
+    return SignedTx(signer=body.signer, nonce=body.nonce, kind=_decode_kind(body), body_bytes=envelope.body,
+                    signature=envelope.signature, co_signature=envelope.co_signature)
 
 
 # ---------- outgoing: domain -> wire bytes ----------
@@ -143,21 +127,11 @@ def encode_body(signer: str, nonce: int, kind: TxKind) -> bytes:
             body.public_payment.CopyFrom(tx_pb2.PublicPayment(
                 to_bank=to_bank, amount=amount, debtor_account=debtor, creditor_account=creditor))
         case PaymentCommit(payment_id=pid, to_bank=to_bank, commitment=commitment):
-            body.payment_commit.CopyFrom(
-                tx_pb2.PaymentCommit(
-                    payment_id=pid, to_bank=to_bank, commitment=commitment
-                )
-            )
+            body.payment_commit.CopyFrom(tx_pb2.PaymentCommit(payment_id=pid, to_bank=to_bank, commitment=commitment))
         case PaymentAck(payment_id=pid, accepted=accepted, reason=reason):
-            body.payment_ack.CopyFrom(
-                tx_pb2.PaymentAck(payment_id=pid, accepted=accepted, reason=reason)
-            )
+            body.payment_ack.CopyFrom(tx_pb2.PaymentAck(payment_id=pid, accepted=accepted, reason=reason))
         case Settle(payer=payer, payee=payee, amount=amount, payment_ids=ids):
-            body.settle.CopyFrom(
-                tx_pb2.Settle(
-                    payer=payer, payee=payee, amount=amount, payment_ids=list(ids)
-                )
-            )
+            body.settle.CopyFrom(tx_pb2.Settle(payer=payer, payee=payee, amount=amount, payment_ids=list(ids)))
         case PostAuditRoot(root_hash=root_hash, commitment=commitment, total=total, blinding=blinding):
             body.post_audit_root.CopyFrom(tx_pb2.PostAuditRoot(
                 root_hash=root_hash, commitment=commitment, total=total, blinding=blinding))
@@ -168,6 +142,4 @@ def encode_body(signer: str, nonce: int, kind: TxKind) -> bytes:
 
 def encode_tx(body_bytes: bytes, signature: bytes, co_signature: bytes = b"") -> bytes:
     """Wrap signed body bytes in the envelope that is broadcast to CometBFT."""
-    return tx_pb2.Tx(
-        body=body_bytes, signature=signature, co_signature=co_signature
-    ).SerializeToString()
+    return tx_pb2.Tx(body=body_bytes, signature=signature, co_signature=co_signature).SerializeToString()

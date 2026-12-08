@@ -10,33 +10,34 @@ import argparse
 import asyncio
 import base64
 import binascii
-import json
 import logging
 import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import cast
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from dswift.bank import ledger
-from dswift.bank.audit import AuditError, Auditor
-from dswift.bank.chain_client import ChainClient, ChainError
+from dswift.bank.audit import AuditError, Auditor, ProofNotFound
+from dswift.bank.chain_client import ChainClient
 from dswift.bank.ledger import LedgerError, UnknownAccount
-from dswift.bank.payments import NotYetCommitted, PaymentEngine, PaymentError, uetr_str
+from dswift.bank.node import ChainError, NodeClient
+from dswift.bank.payments import NotYetCommitted, PaymentEngine, PaymentError
 from dswift.bank.store import Account, Store, StoredPayment
 from dswift.bank.watcher import follow_chain
 from dswift.core import keys
 from dswift.core.crypto import DecryptionError
+from dswift.core.directory import load_directory
 from dswift.core.keys import BankKeys
 from dswift.core.liabilities import proof_to_json
-from dswift.core.pacs008 import Pacs008Error
-from dswift.core.tx import PublicPayment
+from dswift.core.pacs008 import Pacs008Error, uetr_str
+from dswift.core.tx import PublicPayment, TxDecodeError
 
-log = logging.getLogger("dswift.bank")
+log = logging.getLogger(__name__)
 
 
 # ---------- API request/response models (the HTTP edge) ----------
@@ -122,20 +123,26 @@ def _payment_view(p: StoredPayment) -> PaymentView:
                        account=p.local_account, amount=p.amount, status=p.status.value)
 
 
-def _http_error(e: Exception) -> HTTPException:
-    """Map domain errors to HTTP status codes."""
-    match e:
-        case UnknownAccount():
-            return HTTPException(status_code=404, detail=str(e))
-        case NotYetCommitted():
-            return HTTPException(status_code=409, detail=str(e))  # sender retries
-        case ChainError():
-            return HTTPException(status_code=503, detail=str(e))
-        case _:
-            return HTTPException(status_code=400, detail=str(e))
+# Domain errors -> HTTP status, most specific first. Registered as exception handlers, so the
+# endpoints just let them propagate.
+_STATUS: tuple[tuple[type[Exception], int], ...] = (
+    (UnknownAccount, 404),
+    (ProofNotFound, 404),
+    (NotYetCommitted, 409),  # the sender retries
+    (AuditError, 409),
+    (ChainError, 503),
+    (LedgerError, 400),
+    (PaymentError, 400),
+    (DecryptionError, 400),
+    (Pacs008Error, 400),
+    (TxDecodeError, 400),
+)
 
 
-_DOMAIN_ERRORS = (LedgerError, PaymentError, DecryptionError, Pacs008Error, ChainError)
+async def _domain_error(_: Request, e: Exception) -> JSONResponse:
+    """The response for a domain error, as FastAPI shapes its own errors ({"detail": ...})."""
+    status = next(code for kind, code in _STATUS if isinstance(e, kind))
+    return JSONResponse(status_code=status, content={"detail": str(e)})
 
 
 def _payment_id(uetr: str) -> bytes:
@@ -148,27 +155,26 @@ def _payment_id(uetr: str) -> bytes:
 
 # ---------- the service ----------
 
-def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str, str]) -> FastAPI:
-    """Build the bank's web app. Three things run in it, all on one thread:
+def create_app(bank_keys: BankKeys, node: NodeClient, store: Store, directory: dict[str, str]) -> FastAPI:
+    """Build the bank's web app. Four things run in it, all on one thread:
       1. the HTTP endpoints below (for customers, and for other banks)
       2. the watcher: applies every committed block exactly once (engine.handle_block)
       3. the reconcile loop: retries unfinished steps (engine.run)
+      4. the auditor: posts a proof-of-liabilities root at startup and every minute (auditor.run)
 
     A private payment from here: POST /payments -> engine.send -> commitment on-chain and payload
     to the receiver's POST /payloads -> receiver answers on-chain -> both watchers update their books.
     """
     bank_id = bank_keys.bank_id
-    chain = ChainClient(rpc, bank_keys)
+    chain = ChainClient(node, bank_keys)
     engine = PaymentEngine(bank_keys, store, chain, directory)
     auditor = Auditor(bank_id, store, chain)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
-        """Start the watcher and the reconcile loop with the app; on shutdown, stop them and close
-        all connections.
-        """
+        """Start the background loops with the app; on shutdown, stop them and close all connections."""
         log.info("resuming after block %d", store.last_height())
-        tasks = [asyncio.create_task(follow_chain(rpc, store, engine.handle_block)),
+        tasks = [asyncio.create_task(follow_chain(node, store, engine.handle_block)),
                  asyncio.create_task(engine.run()),
                  asyncio.create_task(auditor.run())]
         yield
@@ -176,20 +182,20 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
             task.cancel()
         await engine.aclose()
         await chain.aclose()
+        await node.aclose()
         store.close()
 
     app = FastAPI(title=f"dswift bank {bank_id}", lifespan=lifespan)
+    for kind, _ in _STATUS:
+        app.add_exception_handler(kind, _domain_error)
 
     # --- customer accounts ---
 
     @app.post("/accounts")
     async def open_account(req: OpenAccountRequest) -> AccountView:
         """Open a customer account with an optional cash deposit."""
-        try:
-            with store.transaction() as tx:
-                return _account_view(ledger.open_account(tx, bank_id, req.owner, req.deposit))
-        except LedgerError as e:
-            raise _http_error(e) from e
+        with store.transaction() as tx:
+            return _account_view(ledger.open_account(tx, bank_id, req.owner, req.deposit))
 
     @app.get("/accounts")
     async def list_accounts() -> list[AccountView]:
@@ -200,11 +206,8 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
     @app.get("/accounts/{account_id}")
     async def get_account(account_id: str) -> AccountView:
         """One customer account and its balance."""
-        try:
-            with store.transaction() as tx:
-                return _account_view(ledger.get(tx, account_id))
-        except LedgerError as e:
-            raise _http_error(e) from e
+        with store.transaction() as tx:
+            return _account_view(ledger.get(tx, account_id))
 
     # --- public payments (level 1) ---
 
@@ -214,14 +217,11 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
         Flow: debit the customer -> PublicPayment on-chain -> refund if the chain refuses.
         The receiving bank credits its customer when its watcher sees the tx in a block.
         """
-        try:
-            with store.transaction() as tx:
-                if req.to_bank == bank_id:
-                    ledger.transfer(tx, req.from_account, req.to_account, req.amount)
-                    return TransferView(status="internal", block=None)
-                ledger.debit(tx, req.from_account, req.amount)  # take the money first (committed) ...
-        except LedgerError as e:
-            raise _http_error(e) from e
+        with store.transaction() as tx:
+            if req.to_bank == bank_id:
+                ledger.transfer(tx, req.from_account, req.to_account, req.amount)
+                return TransferView(status="internal", block=None)
+            ledger.debit(tx, req.from_account, req.amount)  # take the money first (committed) ...
         # Known gap for public payments: a crash right here loses the debit. Private payments close
         # it with a stored payment record that the reconcile loop re-submits.
         result = await chain.submit(PublicPayment(
@@ -243,11 +243,8 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
         """Private payment (level 2). Debits the customer now; the rest happens in the background
         (commitment on-chain, payload delivery, the receiver's answer). Poll GET /payments/{id}.
         """
-        try:
-            pid = await engine.send(req.from_account, req.to_bank, req.to_account, req.creditor_name,
-                                    req.amount, req.reference, req.remittance_info)
-        except _DOMAIN_ERRORS as e:
-            raise _http_error(e) from e
+        pid = await engine.send(req.from_account, req.to_bank, req.to_account, req.creditor_name,
+                                req.amount, req.reference, req.remittance_info)
         with store.transaction() as tx:
             stored = tx.get_payment(pid)
         if stored is None:  # can't happen: engine.send just wrote it
@@ -274,20 +271,14 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
     @app.post("/audits")
     async def run_audit() -> AuditView:
         """Run an audit now: commit to all balances and post the root on-chain (normally automatic)."""
-        try:
-            posted = await auditor.run_audit()
-        except AuditError as e:
-            raise HTTPException(status_code=409, detail=str(e)) from e
+        posted = await auditor.run_audit()
         return AuditView(height=posted.height, accounts=posted.accounts, total=posted.audit.root.total)
 
     @app.get("/proofs/{account_id}")
     async def get_proof(account_id: str) -> dict[str, object]:
         """A customer's inclusion proof. Verify it against the root on-chain, read from a node this
         bank doesn't control: `dswift verify <account>`."""
-        try:
-            posted, proof = auditor.proof(account_id)
-        except AuditError as e:
-            raise HTTPException(status_code=404, detail=str(e)) from e
+        posted, proof = auditor.proof(account_id)
         return {"bank_id": bank_id, "audit_height": posted.height, "proof": proof_to_json(proof)}
 
     # --- bank to bank ---
@@ -302,10 +293,7 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
             sealed = base64.b64decode(req.sealed, validate=True)
         except binascii.Error as e:
             raise HTTPException(status_code=400, detail="sealed must be base64") from e
-        try:
-            await engine.receive(req.sender, _payment_id(req.payment_id), sealed)
-        except _DOMAIN_ERRORS as e:
-            raise _http_error(e) from e
+        await engine.receive(req.sender, _payment_id(req.payment_id), sealed)
         return {"status": "received"}
 
     @app.post("/settlements/cosign")
@@ -314,11 +302,10 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
         own records.
         """
         try:
-            return CosignView(co_signature=engine.cosign(bytes.fromhex(req.body)).hex())
-        except ValueError as e:  # bad hex
+            body = bytes.fromhex(req.body)
+        except ValueError as e:
             raise HTTPException(status_code=400, detail="body must be hex") from e
-        except _DOMAIN_ERRORS as e:
-            raise _http_error(e) from e
+        return CosignView(co_signature=engine.cosign(body).hex())
 
     # Registered after /settlements/cosign on purpose: routes match in registration order.
     @app.post("/settlements/{counterparty}")
@@ -326,53 +313,31 @@ def create_app(bank_keys: BankKeys, rpc: str, store: Store, directory: dict[str,
         """Settle everything accepted with `counterparty` as one net transfer. If they owe us, the
         request is passed on to them, because the payer signs. `delegated` marks a passed-on request.
         """
-        try:
-            r = await engine.settle(counterparty, delegated=delegated)
-        except _DOMAIN_ERRORS as e:
-            raise _http_error(e) from e
+        r = await engine.settle(counterparty, delegated=delegated)
         return SettlementView(payer=r.payer, payee=r.payee, amount=r.amount, payments=r.payments, block=r.height)
 
     return app
-
-
-class DirectoryError(Exception):
-    """The bank directory file is missing entries or malformed."""
-
-
-def load_directory(path: Path) -> dict[str, str]:
-    """Bank ID -> service URL, from the JSON file written by dswift-localnet."""
-    raw: object = json.loads(path.read_text())
-    if not isinstance(raw, dict):
-        raise DirectoryError(f"{path}: expected a JSON object")
-    entries = cast(dict[object, object], raw)
-    directory: dict[str, str] = {}
-    for bank, url in entries.items():
-        if not isinstance(bank, str) or not isinstance(url, str):
-            raise DirectoryError(f"{path}: expected bank ID -> URL strings")
-        directory[bank] = url
-    return directory
 
 
 def main() -> None:
     """Command line entry point (dswift-bank): load keys, database and bank directory, then serve."""
     parser = argparse.ArgumentParser(description="dswift bank service")
     parser.add_argument("--bank", required=True, help="bank ID, e.g. BANKA")
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--rpc", default="http://127.0.0.1:26657", help="this bank's own CometBFT node")
-    parser.add_argument("--keys", type=Path, default=Path("localnet/keys"))
-    parser.add_argument("--db", type=Path, help="SQLite file (default: localnet/banks/<bank>.sqlite)")
-    parser.add_argument("--directory", type=Path, default=Path("localnet/banks.json"), help="bank ID -> URL")
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--rpc", required=True, help="this bank's own CometBFT node")
+    parser.add_argument("--keys", type=Path, required=True, help="directory with the bank's key file")
+    parser.add_argument("--db", type=Path, required=True, help="SQLite file")
+    parser.add_argument("--directory", type=Path, required=True, help="bank directory (bank ID -> URL)")
     args = parser.parse_args()
     # Typed locals: argparse attributes are untyped.
     bank: str = args.bank
     port: int = args.port
     rpc: str = args.rpc
     key_dir: Path = args.keys
-    db_arg: Path | None = args.db
-    directory_path: Path = args.directory
-    db = db_arg if db_arg is not None else Path("localnet/banks") / f"{bank}.sqlite"
+    db: Path = args.db
+    directory: Path = args.directory
     logging.basicConfig(level=logging.INFO)
-    app = create_app(keys.load(key_dir / f"{bank}.json"), rpc, Store(db), load_directory(directory_path))
+    app = create_app(keys.load(key_dir / f"{bank}.json"), NodeClient(rpc), Store(db), load_directory(directory))
     uvicorn.run(app, host="127.0.0.1", port=port)
 
 

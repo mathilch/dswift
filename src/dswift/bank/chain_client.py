@@ -1,4 +1,4 @@
-"""A bank's connection to its own CometBFT node: queries and signed tx submission.
+"""A bank's signed submissions to its own CometBFT node.
 
 Submission is pipelined: a tx goes to the node's mempool with broadcast_tx_sync (CheckTx only, a few
 ms), and a background tracker watches new blocks for it. So a bank can have many txs in flight and
@@ -10,66 +10,29 @@ might be wrong (a BAD_NONCE, a timeout, a lost connection), it is marked stale; 
 waits for every in-flight tx to land or time out, then re-reads the nonce from the chain.
 """
 import asyncio
-import base64
 import hashlib
-import json
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
-from typing import cast
 
-import httpx
-
+from dswift.bank.node import Block, ChainError, NodeClient, TxResult
 from dswift.chain.rules import Code
+from dswift.chain.state import Payment
 from dswift.core.keys import BankKeys
 from dswift.core.tx import TxKind, encode_body, encode_tx
 
 SUBMIT_TIMEOUT = 30.0  # seconds a tx may take to land in a block before we stop waiting
 TRACK_INTERVAL = 0.2   # seconds between checks for new blocks while txs are in flight
 
-log = logging.getLogger("dswift.chain_client")
-
-
-def field(obj: object, *path: str) -> object:
-    """Walk nested JSON objects; returns None if any step is missing."""
-    for key in path:
-        if not isinstance(obj, dict):
-            return None
-        obj = cast(dict[str, object], obj).get(key)
-    return obj
-
-
-class ChainError(Exception):
-    """The node returned an error or an unexpected response."""
-
-
-@dataclass(frozen=True)
-class TxResult:
-    ok: bool
-    code: int | None    # the app's result code (see chain.rules.Code); None if the tx never got a verdict
-    height: int | None  # block the tx landed in, if it got that far
-    log: str
-
-
-@dataclass(frozen=True)
-class ChainPayment:
-    """A private payment's on-chain record, as returned by the /payment/<id> query."""
-    sender: str
-    receiver: str
-    commitment: bytes
-    committed_height: int
-    status: str  # pending | accepted | rejected | expired | settled
-
+log = logging.getLogger(__name__)
 
 type Cosigner = Callable[[bytes], Awaitable[bytes]]  # body bytes -> the other bank's signature over them
 
 
 class ChainClient:
-    def __init__(self, rpc: str, keys: BankKeys, *, timeout: float = SUBMIT_TIMEOUT,
-                 poll: float = TRACK_INTERVAL, transport: httpx.AsyncBaseTransport | None = None) -> None:
-        """One HTTP client to this bank's own node (tests pass a fake `transport`), the nonce
-        counter, and the txs we are waiting for, by hash."""
-        self._http = httpx.AsyncClient(base_url=rpc, timeout=30, transport=transport)
+    def __init__(self, node: NodeClient, keys: BankKeys, *, timeout: float = SUBMIT_TIMEOUT,
+                 poll: float = TRACK_INTERVAL) -> None:
+        """This bank's node and keys, the nonce counter, and the txs we are waiting for, by hash."""
+        self._node = node
         self._keys = keys
         self._timeout = timeout
         self._poll = poll
@@ -85,51 +48,21 @@ class ChainClient:
         self._enc_keys: dict[str, bytes] = {}  # bank ID -> X25519 key (membership is fixed in genesis)
 
     async def aclose(self) -> None:
-        """Stop the block tracker and close the HTTP connection to the node (on shutdown)."""
+        """Stop the block tracker (on shutdown)."""
         if self._tracker is not None:
             self._tracker.cancel()
-        await self._http.aclose()
-
-    async def _query(self, path: str) -> object | None:
-        """Run an app query; the decoded JSON value, or None if the app says it doesn't exist."""
-        resp: object = (await self._http.get("/abci_query", params={"path": f'"{path}"'})).json()
-        if field(resp, "error") is not None:
-            raise ChainError(f"rpc error: {field(resp, 'error')}")
-        value = field(resp, "result", "response", "value")
-        if not isinstance(value, str):
-            return None  # code != 0: unknown bank / unknown payment
-        decoded: object = json.loads(base64.b64decode(value))
-        return decoded
-
-    async def bank_info(self, bank_id: str) -> dict[str, object]:
-        """Settlement balance, nonce and encryption key of a bank (the app's /bank/<id> query)."""
-        info = await self._query(f"/bank/{bank_id}")
-        if not isinstance(info, dict):
-            raise ChainError(f"unknown bank {bank_id!r}")
-        return cast(dict[str, object], info)
 
     async def enc_pubkey(self, bank_id: str) -> bytes:
         """A bank's X25519 key, from consensus state rather than local config. Cached: membership
         and keys are fixed in genesis. (With governance or key rotation, the cache would have to
         follow the chain.)"""
-        cached = self._enc_keys.get(bank_id)
-        if cached is not None:
-            return cached
-        key = (await self.bank_info(bank_id)).get("enc_pubkey")
-        if not isinstance(key, str):
-            raise ChainError(f"no encryption key for {bank_id!r}")
-        self._enc_keys[bank_id] = bytes.fromhex(key)
+        if bank_id not in self._enc_keys:
+            self._enc_keys[bank_id] = (await self._node.bank(bank_id)).enc_pubkey
         return self._enc_keys[bank_id]
 
-    async def payment(self, payment_id: bytes) -> ChainPayment | None:
+    async def payment(self, payment_id: bytes) -> Payment | None:
         """A payment's on-chain record, or None if it isn't committed (yet)."""
-        info = await self._query(f"/payment/{payment_id.hex()}")
-        sender, receiver = field(info, "sender"), field(info, "receiver")
-        commitment, height, status = field(info, "commitment"), field(info, "committed_height"), field(info, "status")
-        if not (isinstance(sender, str) and isinstance(receiver, str) and isinstance(commitment, str)
-                and isinstance(height, int) and isinstance(status, str)):
-            return None
-        return ChainPayment(sender, receiver, bytes.fromhex(commitment), height, status)
+        return await self._node.payment(payment_id)
 
     async def submit(self, kind: TxKind, cosign: Cosigner | None = None) -> TxResult:
         """Sign a tx with this bank's key, put it in our node's mempool, and wait until it is in a
@@ -143,14 +76,12 @@ class ChainClient:
         async with self._lock:
             if self._stale:
                 await self._idle.wait()  # in-flight txs land or time out, so the chain's nonce is final
-                nonce = (await self.bank_info(self._keys.bank_id))["nonce"]
-                if not isinstance(nonce, int):
-                    raise ChainError("query returned no nonce")
-                self._next_nonce, self._stale = nonce + 1, False
+                bank = await self._node.bank(self._keys.bank_id)
+                self._next_nonce, self._stale = bank.nonce + 1, False
             nonce = self._next_nonce
             body = encode_body(self._keys.bank_id, nonce, kind)
             co_signature = await cosign(body) if cosign is not None else b""
-            tx = encode_tx(body, self._keys.sign_key.sign(body), co_signature)
+            tx = encode_tx(body, self._keys.sign(body), co_signature)
             tx_hash = hashlib.sha256(tx).digest()  # CometBFT's tx hash
             await self._start_tracker()             # before the broadcast, so no block is missed
             waiter = self._waiters.setdefault(tx_hash, asyncio.get_running_loop().create_future())
@@ -184,38 +115,22 @@ class ChainClient:
         self._stale = True
 
     async def _broadcast(self, tx: bytes) -> TxResult | None:
-        """Hand the tx to our node's mempool (runs CheckTx only). None if it is in the mempool now;
-        otherwise the reason it isn't."""
+        """Hand the tx to our node's mempool. None if it is in the mempool now; otherwise the reason
+        it isn't."""
         try:
-            resp: object = (await self._http.get("/broadcast_tx_sync", params={"tx": "0x" + tx.hex()})).json()
-        except httpx.HTTPError as e:
+            refused = await self._node.broadcast(tx)
+        except ChainError as e:
             self._mark_stale("node unreachable during broadcast")  # we can't tell whether the node got it
             return TxResult(ok=False, code=None, height=None, log=f"node unreachable: {e}")
-        error = field(resp, "error")
-        if error is not None:
-            if "already exists in cache" in str(field(error, "data")):
-                return None  # the same bytes were sent before (a retry): wait for that copy
-            return TxResult(ok=False, code=None, height=None, log=f"rpc error: {error}")  # e.g. mempool full
-        code = field(resp, "result", "code")
-        if code in (0, None):
-            return None
-        if code == Code.BAD_NONCE:
+        if refused is not None and refused.code == Code.BAD_NONCE:
             self._mark_stale("BAD_NONCE at CheckTx")
-        return TxResult(ok=False, code=code if isinstance(code, int) else None, height=None,
-                        log=str(field(resp, "result", "log")))
-
-    async def _latest_height(self) -> int:
-        resp: object = (await self._http.get("/status")).json()
-        height = field(resp, "result", "sync_info", "latest_block_height")
-        if not isinstance(height, str):
-            raise ChainError(f"no height in status: {field(resp, 'error')}")
-        return int(height)
+        return refused
 
     async def _start_tracker(self) -> None:
         """Start the block tracker on first use, from the current height: a tx broadcast after this
         can only land in a later block."""
         if self._tracker is None or self._tracker.done():
-            self._scanned = await self._latest_height()
+            self._scanned = await self._node.latest_height()
             self._tracker = asyncio.create_task(self._track())
 
     async def _track(self) -> None:
@@ -223,34 +138,21 @@ class ChainClient:
         in flight it just skips ahead (a tx broadcast later can't be in a block we skipped)."""
         while True:
             try:
-                latest = await self._latest_height()
+                latest = await self._node.latest_height()
                 if not self._waiters:
                     self._scanned = max(self._scanned, latest)
                 while self._scanned < latest and self._waiters:
-                    await self._resolve(self._scanned + 1)
+                    self._resolve(await self._node.block(self._scanned + 1))
                     self._scanned += 1
-            except (httpx.HTTPError, ChainError) as e:
-                log.warning("block tracker: node unreachable or incomplete (%s); retrying", e)
+            except ChainError as e:
+                log.warning("block tracker: %s; retrying", e)
             except Exception:
                 log.exception("block tracker failed; retrying")  # keep tracking: waiters depend on it
             await asyncio.sleep(self._poll)
 
-    async def _resolve(self, height: int) -> None:
-        """Match one block's txs against our waiters and hand each its result."""
-        block: object = (await self._http.get("/block", params={"height": height})).json()
-        results: object = (await self._http.get("/block_results", params={"height": height})).json()
-        if field(block, "result", "block") is None or field(results, "result") is None:
-            raise ChainError(f"block {height} unavailable")
-        raw_txs = field(block, "result", "block", "data", "txs")
-        tx_results = field(results, "result", "txs_results")
-        if not isinstance(raw_txs, list) or not isinstance(tx_results, list):
-            return  # empty block: both are null
-        for raw, res in zip(cast(list[object], raw_txs), cast(list[object], tx_results), strict=True):
-            if not isinstance(raw, str):
-                continue
-            waiter = self._waiters.pop(hashlib.sha256(base64.b64decode(raw)).digest(), None)
-            if waiter is None or waiter.done():
-                continue
-            code = field(res, "code")
-            code = code if isinstance(code, int) else 0  # CometBFT's JSON omits a zero code
-            waiter.set_result(TxResult(ok=code == 0, code=code, height=height, log=str(field(res, "log") or "")))
+    def _resolve(self, block: Block) -> None:
+        """Hand each of our txs in the block its result."""
+        for t in block.txs:
+            waiter = self._waiters.pop(t.hash, None)
+            if waiter is not None and not waiter.done():
+                waiter.set_result(TxResult(ok=t.code == 0, code=t.code, height=block.height, log=t.log))

@@ -60,5 +60,5 @@ def transfer(tx: Tx, source: str, target: str, amount: int) -> None:
 
 
 def accounts(tx: Tx) -> list[Account]:
-    """All accounts (the Merkle sum tree in step 6 is built from these)."""
+    """All accounts, sorted by ID."""
     return tx.accounts()

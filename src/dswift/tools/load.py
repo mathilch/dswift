@@ -5,7 +5,8 @@
 
 Open loop: payments start on a Poisson schedule regardless of how fast the system answers, so an
 overloaded system shows up as growing latency, not as a generator that politely slows down
-(no coordinated omission). The generator's own lag behind its schedule is reported to check this.
+(no coordinated omission). One sending process per sender bank, so the generator keeps up; its
+worst lag behind schedule is reported, and the run is marked invalid if it exceeds 1 s.
 
 Timings come from the chain, read on the observer node, so no bank measures itself:
   submitted  the generator's clock when it sends the request to the sender's bank
@@ -15,39 +16,46 @@ Timings come from the chain, read on the observer node, so no bank measures itse
 A block's commit time is the BFT time in the NEXT block's header: the median of the validators'
 precommit timestamps for it. All processes run on one machine, so they share one clock.
 
-Each run builds a fresh network in localnet-load/ (same ports as the dev localnet: stop that first).
-Results: results/load-<kind>-r<rate>.csv (one row per payment) and .json (summary).
+Each run builds a fresh network in localnet-load/ (same ports as the dev localnet, so stop that first).
+Results: results/load-<kind>-r<rate>-s<seed>.csv (one row per payment) and .json (summary).
 """
 import argparse
 import asyncio
-import base64
 import contextlib
 import csv
-import io
 import json
 import math
+import multiprocessing
 import os
 import random
 import time
-import uuid
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, fields
-from datetime import UTC, datetime
 from pathlib import Path
-from typing import cast
 
 import httpx
 
-from dswift.bank.chain_client import field
+from dswift.bank.node import Block, ChainError, NodeClient
 from dswift.chain.rules import Code
+from dswift.core.jsonpath import get, get_int, get_str
 from dswift.core.keys import DEFAULT_EXPIRY_BLOCKS
-from dswift.core.tx import PaymentAck, PaymentCommit, TxDecodeError, decode_tx
-from dswift.tools import localnet
-from dswift.tools.faults import BANKS, Net, bank_url, rpc_url
+from dswift.core.pacs008 import uetr_str
+from dswift.core.tx import PaymentAck, PaymentCommit
+from dswift.tools.localnet import (
+    BANKS,
+    OBSERVER,
+    Net,
+    NetError,
+    bank_url,
+    build,
+    check_ports_free,
+    payment_request,
+    rpc_url,
+)
 
 ROOT = Path("localnet-load")
 RESULTS = Path("results")
-OBSERVER = localnet.NODES - 1
 DEPOSIT = 10**12   # per customer account, so no payment fails for lack of funds
 AMOUNT = 100       # per payment (minor units)
 SCAN_INTERVAL = 0.25
@@ -72,12 +80,6 @@ class Sent:
 
 # ---------- what the chain recorded (read on the observer) ----------
 
-def _parse_time(text: str) -> float:
-    """CometBFT RFC 3339 time with nanoseconds -> unix seconds (Python's parser stops at micro)."""
-    main, _, frac = text.removesuffix("Z").partition(".")
-    return datetime.fromisoformat(main).replace(tzinfo=UTC).timestamp() + (float("0." + frac) if frac else 0.0)
-
-
 class ChainLog:
     """Every block from `start` on: header times, our payments' commits/acks/expiries, and the
     result code of every tx (to count BAD_NONCE retries and duplicates)."""
@@ -95,74 +97,37 @@ class ChainLog:
         """When block `height` was committed: the BFT time in block height+1's header."""
         return self.times.get(height + 1)
 
-    async def scan(self, http: httpx.AsyncClient) -> None:
-        """Read every block up to the observer's latest."""
-        base = rpc_url(OBSERVER)
-        status: object = (await http.get(f"{base}/status")).json()
-        latest = field(status, "result", "sync_info", "latest_block_height")
-        if not isinstance(latest, str):
-            return
-        while self.next <= int(latest):
-            h = self.next
-            block: object = (await http.get(f"{base}/block", params={"height": h})).json()
-            results: object = (await http.get(f"{base}/block_results", params={"height": h})).json()
-            header_time = field(block, "result", "block", "header", "time")
-            # /status counts a block once it is stored, but its results are saved only after it
-            # is executed: until both are there, retry on the next pass instead of skipping it.
-            if not isinstance(header_time, str) or field(results, "result") is None:
-                return
-            raw_txs = field(block, "result", "block", "data", "txs")
-            tx_results = field(results, "result", "txs_results")
-            txs = cast(list[object], raw_txs) if isinstance(raw_txs, list) else []
-            res = cast(list[object], tx_results) if isinstance(tx_results, list) else []
-            if len(txs) != len(res):
-                return
-            self.times[h] = _parse_time(header_time)
-            self.tx_counts[h] = len(txs)
-            for raw, result in zip(txs, res, strict=True):
-                self._record_tx(h, raw, field(result, "code"))
-            self._record_events(h, field(results, "result", "finalize_block_events"))
+    async def scan(self, node: NodeClient) -> None:
+        """Read every block up to the observer's latest. A block whose results aren't saved yet
+        (NodeClient.block raises) is read again on the next pass, never skipped."""
+        latest = await node.latest_height()
+        while self.next <= latest:
+            self._record(await node.block(self.next))
             self.next += 1
 
-    def _record_tx(self, height: int, raw: object, code: object) -> None:
-        if not isinstance(raw, str):
-            return
-        try:
-            kind = decode_tx(base64.b64decode(raw)).kind
-        except TxDecodeError:
-            return
-        code_int = code if isinstance(code, int) else 0  # CometBFT's JSON omits a zero code
-        try:
-            name = Code(code_int).name
-        except ValueError:
-            name = str(code_int)
-        key = f"{type(kind).__name__}:{name}"
-        self.codes[key] = self.codes.get(key, 0) + 1
-        if code_int != 0:
-            return
-        match kind:
-            case PaymentCommit(payment_id=pid):
-                self.commits[_uetr(pid)] = height
-            case PaymentAck(payment_id=pid, accepted=accepted):
-                self.acks[_uetr(pid)] = (height, accepted)
-            case _:
-                pass
-
-    def _record_events(self, height: int, events: object) -> None:
-        if not isinstance(events, list):
-            return
-        for event in cast(list[object], events):
-            if field(event, "type") != "payment_expired":
+    def _record(self, block: Block) -> None:
+        h = block.height
+        self.times[h] = block.time
+        self.tx_counts[h] = len(block.txs)
+        for t in block.txs:
+            if t.tx is None:
                 continue
-            attributes = field(event, "attributes")
-            for attribute in cast(list[object], attributes) if isinstance(attributes, list) else []:
-                value = field(attribute, "value")
-                if field(attribute, "key") == "payment_id" and isinstance(value, str):
-                    self.expired[_uetr(bytes.fromhex(value))] = height
-
-
-def _uetr(payment_id: bytes) -> str:
-    return str(uuid.UUID(bytes=payment_id))
+            try:
+                name = Code(t.code).name
+            except ValueError:
+                name = str(t.code)
+            key = f"{type(t.tx.kind).__name__}:{name}"
+            self.codes[key] = self.codes.get(key, 0) + 1
+        for signed in block.executed():
+            match signed.kind:
+                case PaymentCommit(payment_id=pid):
+                    self.commits[uetr_str(pid)] = h
+                case PaymentAck(payment_id=pid, accepted=accepted):
+                    self.acks[uetr_str(pid)] = (h, accepted)
+                case _:
+                    pass
+        for pid in block.expired:
+            self.expired[uetr_str(pid)] = h
 
 
 # ---------- the run ----------
@@ -181,29 +146,24 @@ async def _send(http: httpx.AsyncClient, cfg: Config, sender: int, receiver: int
                 to_account: str, scheduled: float) -> Sent:
     """One payment request. Never raises: failures are recorded."""
     submitted = time.time()
-    if cfg.kind == "private":
-        url, body = f"{bank_url(sender)}/payments", {
-            "from_account": from_account, "to_bank": BANKS[receiver], "to_account": to_account,
-            "creditor_name": "Customer", "amount": AMOUNT}
-    else:
-        url, body = f"{bank_url(sender)}/transfers", {
-            "from_account": from_account, "to_bank": BANKS[receiver], "to_account": to_account, "amount": AMOUNT}
+    endpoint = "payments" if cfg.kind == "private" else "transfers"
     try:
-        resp = await http.post(url, json=body)
+        resp = await http.post(f"{bank_url(sender)}/{endpoint}",
+                               json=payment_request(from_account, receiver, to_account, AMOUNT))
     except httpx.HTTPError as e:
         return Sent(cfg.kind, sender, receiver, scheduled, submitted, None, None, "", None, repr(e))
     http_s = time.time() - submitted
     data: object = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else None
-    pid, block = field(data, "payment_id"), field(data, "block")
-    error = "" if resp.status_code == 200 else str(field(data, "detail") or resp.text)[:200]
+    pid, block = get(data, "payment_id"), get(data, "block")
+    error = "" if resp.status_code == 200 else str(get(data, "detail") or resp.text)[:200]
     return Sent(cfg.kind, sender, receiver, scheduled, submitted, http_s, resp.status_code,
                 pid if isinstance(pid, str) else "", block if isinstance(block, int) else None, error)
 
 
-async def _scanner(http: httpx.AsyncClient, chain: ChainLog, stop: asyncio.Event) -> None:
+async def _scanner(node: NodeClient, chain: ChainLog, stop: asyncio.Event) -> None:
     while not stop.is_set():
-        with contextlib.suppress(httpx.HTTPError):
-            await chain.scan(http)
+        with contextlib.suppress(ChainError):
+            await chain.scan(node)
         await asyncio.sleep(SCAN_INTERVAL)
 
 
@@ -228,47 +188,78 @@ class RunResult:
     cpu: dict[str, float]  # CPU utilization per process while sending (1.0 = one core fully busy)
 
 
-async def run(cfg: Config, accounts: dict[int, list[str]], cpu_seconds: Callable[[], dict[str, float]]) -> RunResult:
-    """Send on the Poisson schedule, then wait until every payment is final (or `drain` runs out).
-    CPU use of every process is sampled at the start and end of sending: the one near 1.0 (a
-    single-threaded Python process using a whole core) is the bottleneck."""
-    rng = random.Random(cfg.seed)
+@dataclass(frozen=True)
+class WorkerResult:
+    """What one sending process did."""
+    sent: list[Sent]
+    send_s: float     # from the common start until its last payment was sent
+    worst_lag: float  # its worst lag behind its schedule
+    cpu: float        # its CPU utilization (1.0 = one full core)
+
+
+def _worker(cfg: Config, sender: int, accounts: dict[int, list[str]], start_at: float) -> WorkerResult:
+    """One sending process, for one sender bank, with its own event loop and HTTP client. Each
+    sends at rate/4 on its own Poisson schedule; four independent Poisson processes add up to one
+    at the full rate, with the sender chosen uniformly, as in a single generator. Separate
+    processes because one Python process couldn't keep up with ~300 requests in flight at once."""
+    return asyncio.run(_send_from(cfg, sender, accounts, start_at))
+
+
+async def _send_from(cfg: Config, sender: int, accounts: dict[int, list[str]], start_at: float) -> WorkerResult:
+    rng = random.Random(cfg.seed * 1000 + sender)
+    rate = cfg.rate / len(BANKS)
+    others = [b for b in range(len(BANKS)) if b != sender]
     limits = httpx.Limits(max_connections=2000, max_keepalive_connections=200)  # never the bottleneck
     async with httpx.AsyncClient(timeout=120, limits=limits) as http:
-        status: object = (await http.get(f"{rpc_url(OBSERVER)}/status")).json()
-        latest = field(status, "result", "sync_info", "latest_block_height")
-        if not isinstance(latest, str):
-            raise SystemExit("observer node gave no height")
-        start_height = int(latest) + 1
-        chain, stop = ChainLog(start_height), asyncio.Event()
-        scanner = asyncio.create_task(_scanner(http, chain, stop))
-
+        await asyncio.sleep(max(0.0, start_at - time.monotonic()))  # monotonic: one clock for all processes
+        cpu0 = time.process_time()
         tasks: list[asyncio.Task[Sent]] = []
-        worst_lag, offset = 0.0, rng.expovariate(cfg.rate)
-        cpu_before, gen_before = cpu_seconds(), time.process_time()
-        t0 = time.monotonic()
+        worst_lag, offset = 0.0, rng.expovariate(rate)
         while offset < cfg.duration:
-            await asyncio.sleep(max(0.0, t0 + offset - time.monotonic()))
-            worst_lag = max(worst_lag, time.monotonic() - t0 - offset)
-            sender = rng.randrange(len(BANKS))
-            receiver = rng.choice([b for b in range(len(BANKS)) if b != sender])
+            await asyncio.sleep(max(0.0, start_at + offset - time.monotonic()))
+            worst_lag = max(worst_lag, time.monotonic() - start_at - offset)
+            receiver = rng.choice(others)
             tasks.append(asyncio.create_task(_send(
                 http, cfg, sender, receiver, rng.choice(accounts[sender]), rng.choice(accounts[receiver]), offset)))
-            offset += rng.expovariate(cfg.rate)
-        send_s = time.monotonic() - t0
-        cpu_after, gen_after = cpu_seconds(), time.process_time()
-        cpu = {name: round((cpu_after[name] - cpu_before[name]) / send_s, 2)
-               for name in sorted(cpu_after) if name in cpu_before}
-        cpu["generator"] = round((gen_after - gen_before) / send_s, 2)
-        print(f"sent {len(tasks)} {cfg.kind} payments in {send_s:.1f} s; waiting for them to finish", flush=True)
+            offset += rng.expovariate(rate)
+        send_s = time.monotonic() - start_at
         sent = list(await asyncio.gather(*tasks))
+        cpu = (time.process_time() - cpu0) / max(time.monotonic() - start_at, 1e-9)
+    return WorkerResult(sent, send_s, worst_lag, round(cpu, 2))
+
+
+async def run(cfg: Config, accounts: dict[int, list[str]], cpu_seconds: Callable[[], dict[str, float]]) -> RunResult:
+    """Send from one process per sender bank, then wait until every payment is final (or `drain`
+    runs out). This process only watches the chain. CPU use of every network process is sampled
+    over the sending window: a single-threaded Python process near 1.0 is the bottleneck."""
+    async with NodeClient(rpc_url(OBSERVER)) as node:
+        chain, stop = ChainLog(await node.latest_height() + 1), asyncio.Event()
+        scanner = asyncio.create_task(_scanner(node, chain, stop))
+
+        loop = asyncio.get_running_loop()
+        spawn = multiprocessing.get_context("spawn")  # fresh interpreters: no forked event loop state
+        with ProcessPoolExecutor(max_workers=len(BANKS), mp_context=spawn) as pool:
+            start_at = time.monotonic() + 3.0  # time for the workers to start and import
+            futures = [loop.run_in_executor(pool, _worker, cfg, b, accounts, start_at) for b in range(len(BANKS))]
+            await asyncio.sleep(max(0.0, start_at - time.monotonic()))
+            cpu_before = cpu_seconds()
+            results = await asyncio.gather(*futures)
+            window = time.monotonic() - start_at
+            cpu_after = cpu_seconds()
+
+        sent = [s for r in results for s in r.sent]
+        send_s = max(r.send_s for r in results)
+        cpu = {name: round((cpu_after[name] - cpu_before[name]) / window, 2)
+               for name in sorted(cpu_after) if name in cpu_before}
+        cpu.update({f"generator{b}": r.cpu for b, r in enumerate(results)})
+        print(f"sent {len(sent)} {cfg.kind} payments in {send_s:.1f} s; waiting for them to finish", flush=True)
 
         deadline = time.monotonic() + cfg.drain
         while not all(_resolved(chain, s) for s in sent) and time.monotonic() < deadline:
             await asyncio.sleep(SCAN_INTERVAL)
         stop.set()
         await scanner
-    return RunResult(sent, chain, send_s, worst_lag, cpu)
+    return RunResult(sent, chain, send_s, max(r.worst_lag for r in results), cpu)
 
 
 # ---------- results ----------
@@ -405,18 +396,13 @@ def check_money(net: Net, accounts_per_bank: int) -> dict[str, int]:
     for _ in range(20):
         balances = in_flight = negative = 0
         for b in range(len(BANKS)):
-            accounts: object = net.http.get(f"{bank_url(b)}/accounts").json()
-            payments: object = net.http.get(f"{bank_url(b)}/payments").json()
-            for a in cast(list[object], accounts) if isinstance(accounts, list) else []:
-                balance = field(a, "balance")
-                if isinstance(balance, int):
-                    balances += balance
-                    negative += 1 if balance < 0 else 0
-            for pay in cast(list[object], payments) if isinstance(payments, list) else []:
-                amount = field(pay, "amount")
-                if (field(pay, "direction") == "out" and field(pay, "status") in ("created", "pending")
-                        and isinstance(amount, int)):
-                    in_flight += amount
+            for account in net.accounts(b):
+                balance = get_int(account, "balance")
+                balances += balance
+                negative += 1 if balance < 0 else 0
+            for pay in net.payments(b):
+                if get_str(pay, "direction") == "out" and get_str(pay, "status") in ("created", "pending"):
+                    in_flight += get_int(pay, "amount")
         report = {"expected": expected, "balances": balances, "in_flight": in_flight,
                   "difference": balances + in_flight - expected, "negative_accounts": negative}
         if report["difference"] == 0:
@@ -427,7 +413,7 @@ def check_money(net: Net, accounts_per_bank: int) -> dict[str, int]:
 
 def write_results(cfg: Config, rows: list[Row], summary: dict[str, object]) -> Path:
     RESULTS.mkdir(exist_ok=True)
-    stem = RESULTS / f"load-{cfg.kind}-r{cfg.rate:g}"
+    stem = RESULTS / f"load-{cfg.kind}-r{cfg.rate:g}-s{cfg.seed}"  # one file per run, so repeats are kept
     with stem.with_suffix(".csv").open("w", newline="") as f:
         writer = csv.writer(f)
         writer.writerow([fl.name for fl in fields(Row)])
@@ -452,25 +438,28 @@ def main() -> None:
     if cfg.rate <= 0 or cfg.duration <= 0 or cfg.accounts <= 0:
         raise SystemExit("rate, duration and accounts must be positive")
 
-    with contextlib.redirect_stdout(io.StringIO()):  # build() prints the port table
-        localnet.build(ROOT, DEFAULT_EXPIRY_BLOCKS)
-    net = Net(ROOT)
     try:
-        print("starting a fresh network ...", flush=True)
-        net.start_all()
-        accounts = {b: [net.open_account(b, f"customer{n}", DEPOSIT) for n in range(cfg.accounts)]
-                    for b in range(len(BANKS))}
-        result = asyncio.run(run(cfg, accounts, net.cpu_seconds))
-        money = check_money(net, cfg.accounts)
-    finally:
-        net.stop_all()
+        check_ports_free()
+        build(ROOT, DEFAULT_EXPIRY_BLOCKS)
+        net = Net(ROOT)
+        try:
+            print("starting a fresh network ...", flush=True)
+            net.start_all()
+            accounts = {b: [net.open_account(b, f"customer{n}", DEPOSIT) for n in range(cfg.accounts)]
+                        for b in range(len(BANKS))}
+            result = asyncio.run(run(cfg, accounts, net.cpu_seconds))
+            money = check_money(net, cfg.accounts)
+        finally:
+            net.stop_all()
+    except NetError as e:
+        raise SystemExit(str(e)) from e
 
     rows = [_row(s, result.chain) for s in result.sent]
     summary = summarize(cfg, rows, result, money)
     stem = write_results(cfg, rows, summary)
     print(json.dumps({k: v for k, v in summary.items() if k not in ("config", "timeline")}, indent=2))
     print("timeline (by submission window):")
-    for w in cast(list[dict[str, float]], summary["timeline"]):
+    for w in timeline(rows):
         print(f"  t={w['t']:>4.0f}s  in {w['submitted_per_s']:6.1f}/s  out {w['completed_per_s']:6.1f}/s  "
               f"commit p50 {w['commit_p50']:5.2f}  final p50 {w['final_p50']:5.2f}  p95 {w['final_p95']:5.2f}")
     print(f"results in {stem}.csv / .json")

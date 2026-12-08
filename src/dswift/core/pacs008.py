@@ -60,6 +60,11 @@ class CreditTransfer:
         return self.uetr.bytes
 
 
+def uetr_str(payment_id: bytes) -> str:
+    """16 payment-ID bytes -> the UETR as text (for URLs, logs and reports)."""
+    return str(uuid.UUID(bytes=payment_id))
+
+
 def _check(ct: CreditTransfer) -> None:
     """Rules both build() and parse() enforce, so only valid messages exist on either side."""
     for name, value, max_len, required in (

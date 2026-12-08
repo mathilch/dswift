@@ -6,8 +6,9 @@ import pytest
 
 from dswift.bank import ledger
 from dswift.bank.ledger import InsufficientFunds, UnknownAccount
+from dswift.bank.node import Block
 from dswift.bank.store import Direction, LocalStatus, Store, StoredPayment, Tx
-from dswift.bank.watcher import Block, OutOfOrderBlock, apply_block
+from dswift.bank.watcher import OutOfOrderBlock, apply_block
 
 BOB = "BANKB-0001"
 
@@ -27,7 +28,7 @@ def balance(store: Store, account_id: str = BOB) -> int:
 
 
 def empty_block(height: int) -> Block:
-    return Block(height=height, txs=(), events=())
+    return Block(height=height, time=0.0, txs=(), expired=())
 
 
 # ---------- accounts ----------

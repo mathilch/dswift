@@ -32,8 +32,8 @@ def genesis() -> State:
 def tx(signer: BankKeys, nonce: int, kind: TxKind, co_signer: BankKeys | None = None) -> bytes:
     """A signed tx as a bank would broadcast it."""
     body = encode_body(signer.bank_id, nonce, kind)
-    co_signature = co_signer.sign_key.sign(body) if co_signer else b""
-    return encode_tx(body, signer.sign_key.sign(body), co_signature)
+    co_signature = co_signer.sign(body) if co_signer else b""
+    return encode_tx(body, signer.sign(body), co_signature)
 
 
 def ok(state: State, raw: bytes, height: int = 1) -> State:

@@ -10,13 +10,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from nacl.signing import VerifyKey
 
 from dswift.bank import ledger
-from dswift.bank.chain_client import ChainPayment, Cosigner, TxResult
+from dswift.bank.chain_client import Cosigner
+from dswift.bank.node import Block, BlockTx, TxResult
 from dswift.bank.payments import NotYetCommitted, PaymentEngine, PaymentError
 from dswift.bank.store import Direction, LocalStatus, Store, StoredPayment
-from dswift.bank.watcher import Block, PaymentExpired, apply_block
+from dswift.bank.watcher import apply_block
+from dswift.chain.state import Payment, PaymentStatus
 from dswift.core import crypto, keys, pacs008
 from dswift.core.keys import BankKeys
 from dswift.core.pacs008 import CreditTransfer
@@ -43,14 +45,14 @@ class FakeChain:
 
     def __init__(self, bank_id: str) -> None:
         self.bank_id = bank_id
-        self.payments: dict[bytes, ChainPayment] = {}
+        self.payments: dict[bytes, Payment] = {}
         self.submitted: list[TxKind] = []
         self.gate: asyncio.Event | None = None  # if set, submissions wait for it (a tx in the mempool)
 
     async def enc_pubkey(self, bank_id: str) -> bytes:
         return KEYS[bank_id].enc_pubkey
 
-    async def payment(self, payment_id: bytes) -> ChainPayment | None:
+    async def payment(self, payment_id: bytes) -> Payment | None:
         return self.payments.get(payment_id)
 
     async def submit(self, kind: TxKind, cosign: Cosigner | None = None) -> TxResult:
@@ -59,9 +61,10 @@ class FakeChain:
             await self.gate.wait()
         match kind:
             case PaymentCommit(payment_id=pid, to_bank=to_bank, commitment=commitment):
-                self.payments[pid] = ChainPayment(self.bank_id, to_bank, commitment, 1, "pending")
+                self.payments[pid] = Payment(pid, self.bank_id, to_bank, commitment, 1, PaymentStatus.PENDING)
             case PaymentAck(payment_id=pid, accepted=accepted) if pid in self.payments:
-                self.payments[pid] = replace(self.payments[pid], status="accepted" if accepted else "rejected")
+                status = PaymentStatus.ACCEPTED if accepted else PaymentStatus.REJECTED
+                self.payments[pid] = replace(self.payments[pid], status=status)
             case _:
                 pass
         return TxResult(ok=True, code=0, height=1, log="")
@@ -74,10 +77,11 @@ class Bank:
     chain: FakeChain
     height: int = 0
 
-    def apply(self, *txs: SignedTx, events: tuple[PaymentExpired, ...] = ()) -> None:
-        """Feed the next block to the bank's watcher logic."""
+    def apply(self, *txs: SignedTx, expired: tuple[bytes, ...] = ()) -> None:
+        """Feed the next block (these txs executed, these payments expired) to the bank's watcher logic."""
         self.height += 1
-        assert apply_block(self.store, Block(self.height, txs, events), self.engine.handle_block)
+        block = Block(self.height, 0.0, tuple(BlockTx(b"", t, 0, "") for t in txs), expired)
+        assert apply_block(self.store, block, self.engine.handle_block)
 
     def balance(self, account_id: str) -> int:
         with self.store.transaction() as tx:
@@ -115,7 +119,7 @@ def bank_b(tmp_path: Path) -> Iterator[Bank]:
 def signed(signer: BankKeys, kind: TxKind) -> SignedTx:
     """A tx as it appears in a committed block."""
     body = encode_body(signer.bank_id, 1, kind)
-    return decode_tx(encode_tx(body, signer.sign_key.sign(body)))
+    return decode_tx(encode_tx(body, signer.sign(body)))
 
 
 @dataclass(frozen=True)
@@ -133,12 +137,12 @@ def payload_from_a(amount: int = 250, creditor_account: str = "BANKB-0001") -> S
         debtor_name="Alice", debtor_account="BANKA-0001", debtor_bank="BANKA",
         creditor_name="Bob", creditor_account=creditor_account, creditor_bank="BANKB")
     salt, payload = crypto.new_salt(), pacs008.build(ct)
-    return Sealed(ct.payment_id, salt, payload, crypto.seal_payload(B.enc_pubkey, ct.payment_id, salt, payload))
+    return Sealed(ct.payment_id, salt, payload, crypto.seal_payload(B.enc_pubkey, salt, payload))
 
 
 def commit_on_chain(bank: Bank, p: Sealed, payload: bytes | None = None) -> None:
     commitment = crypto.commit(p.salt, payload if payload is not None else p.payload)
-    bank.chain.payments[p.payment_id] = ChainPayment("BANKA", "BANKB", commitment, 1, "pending")
+    bank.chain.payments[p.payment_id] = Payment(p.payment_id, "BANKA", "BANKB", commitment, 1, PaymentStatus.PENDING)
 
 
 # ---------- receiver ----------
@@ -163,6 +167,16 @@ def test_repeated_delivery_is_acknowledged_without_redoing_it(bank_b: Bank) -> N
     asyncio.run(bank_b.engine.receive("BANKA", p.payment_id, b"not a ciphertext"))  # no error: already stored
     stored = bank_b.payment(p.payment_id)
     assert stored is not None and stored.amount == 250
+
+
+def test_payload_presented_under_another_payment_id_is_refused(bank_b: Bank) -> None:
+    """The sealed box isn't tied to a payment ID; the UETR inside the message is checked instead."""
+    p = payload_from_a()
+    other = uuid.uuid4().bytes
+    commit_on_chain(bank_b, replace(p, payment_id=other))  # same commitment, filed under another ID
+    with pytest.raises(PaymentError):
+        asyncio.run(bank_b.engine.receive("BANKA", other, p.sealed))
+    assert bank_b.payment(other) is None
 
 
 def test_matching_payload_is_stored(bank_b: Bank) -> None:
@@ -234,7 +248,7 @@ def test_send_debits_commits_and_queues_payload(bank_a: Bank) -> None:
     with bank_a.store.transaction() as tx:
         [delivery] = tx.deliveries()
     # Only BANKB can open the queued payload, and it is exactly what was committed to.
-    opened = crypto.open_payload(B.enc_key, pid, delivery.sealed)
+    opened = crypto.open_payload(B.enc_key, delivery.sealed)
     assert crypto.verify_commitment(commit.commitment, opened.salt, opened.payload)
 
 
@@ -297,7 +311,7 @@ def test_rejection_refunds_the_sender(bank_a: Bank) -> None:
 def test_expiry_refunds_the_sender(bank_a: Bank) -> None:
     pid = send_from_alice(bank_a)
     bank_a.apply(signed(A, PaymentCommit(payment_id=pid, to_bank="BANKB", commitment=bytes(32))))
-    bank_a.apply(events=(PaymentExpired(pid),))
+    bank_a.apply(expired=(pid,))
     assert bank_a.balance("BANKA-0001") == 1_000
     stored = bank_a.payment(pid)
     assert stored is not None and stored.status is LocalStatus.EXPIRED
@@ -321,7 +335,7 @@ def test_cosign_when_amount_matches_our_records(bank_b: Bank) -> None:
     ids = (accepted_incoming(bank_b, 250), accepted_incoming(bank_b, 100))
     body = settle_body(350, *ids)
     signature = bank_b.engine.cosign(body)
-    Ed25519PublicKey.from_public_bytes(B.sign_pubkey).verify(signature, body)  # raises if invalid
+    VerifyKey(B.sign_pubkey).verify(body, signature)  # raises if invalid
 
 
 def test_cosign_refuses_wrong_amount(bank_b: Bank) -> None:

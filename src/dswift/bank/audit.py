@@ -14,18 +14,23 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from dswift.bank import ledger
-from dswift.bank.chain_client import Cosigner, TxResult
+from dswift.bank.chain_client import Cosigner
+from dswift.bank.node import TxResult
 from dswift.bank.store import Store
 from dswift.core import curve
 from dswift.core.liabilities import Audit, InclusionProof, build_audit, prove
 from dswift.core.tx import PostAuditRoot, TxKind
 
 AUDIT_INTERVAL = 60.0  # seconds between automatic audits
-log = logging.getLogger("dswift.audit")
+log = logging.getLogger(__name__)
 
 
 class AuditError(Exception):
-    """No audit is available, or the account isn't in it."""
+    """The chain rejected an audit root."""
+
+
+class ProofNotFound(Exception):
+    """No audit is available yet, or the account isn't in it."""
 
 
 class Submitter(Protocol):
@@ -51,11 +56,6 @@ class Auditor:
         self._latest: PostedAudit | None = None
         self._lock = asyncio.Lock()  # one audit at a time
 
-    @property
-    def latest(self) -> PostedAudit | None:
-        """The audit currently on-chain, if any."""
-        return self._latest
-
     async def run_audit(self) -> PostedAudit:
         """Snapshot, build, post. Raises AuditError if the chain rejects the root."""
         async with self._lock:
@@ -76,11 +76,11 @@ class Auditor:
         """A customer's inclusion proof from the audit that is on-chain."""
         posted = self._latest
         if posted is None:
-            raise AuditError("no audit has been posted yet")
+            raise ProofNotFound("no audit has been posted yet")
         try:
             return posted, prove(posted.audit, account_id)
         except KeyError as e:
-            raise AuditError(f"{account_id} is not in the latest audit (opened after it?)") from e
+            raise ProofNotFound(f"{account_id} is not in the latest audit (opened after it?)") from e
 
     async def run(self) -> None:
         """Forever: audit at startup, then every AUDIT_INTERVAL seconds."""

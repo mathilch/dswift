@@ -2,8 +2,8 @@
 from dataclasses import dataclass, replace
 from enum import IntEnum
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from nacl.exceptions import CryptoError
+from nacl.signing import VerifyKey
 
 from dswift.chain.state import AuditRoot, Payment, PaymentStatus, State
 from dswift.core import curve, pedersen
@@ -47,8 +47,8 @@ class Rejected:
 def _verify(pubkey: bytes, signature: bytes, data: bytes) -> bool:
     """True if `signature` is a valid Ed25519 signature of `data` by `pubkey`."""
     try:
-        Ed25519PublicKey.from_public_bytes(pubkey).verify(signature, data)
-    except InvalidSignature:
+        VerifyKey(pubkey).verify(data, signature)
+    except CryptoError:  # forged, or a key or signature of the wrong length
         return False
     return True
 

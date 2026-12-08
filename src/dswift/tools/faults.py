@@ -5,244 +5,32 @@
   uv run dswift-faults --list
 
 Each scenario builds a fresh network in localnet-faults/ and starts every process itself, so it
-can kill and restart any one of them. Then it injects one fault and checks the outcome. The
-network uses the same ports as the dev localnet, so stop that one first. Results (pass/fail and
-timings) go to results/faults.json.
-
-Processes: for each bank i in 0-3, app{i} (the ABCI app), node{i} (its CometBFT validator) and
-bank{i} (the bank service); app4/node4 is the observer. A crash is SIGKILL: no shutdown code runs,
-as if the machine lost power. A crashed app restarts empty and CometBFT replays every block into it.
+can kill and restart any one of them (see localnet.Net). Then it injects one fault and checks the
+outcome. A crash is SIGKILL: no shutdown code runs, as if the machine lost power. A crashed app
+restarts empty and CometBFT replays every block into it. Results (pass/fail and timings) go to
+results/faults.json.
 """
 import argparse
-import contextlib
-import io
 import json
-import os
-import signal
-import socket
-import subprocess
-import sys
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-import httpx
-
-from dswift.bank.chain_client import field as json_field
-from dswift.tools import localnet
+from dswift.tools.localnet import POLL, Net, NetError, build, check_ports_free, wait_for
 
 ROOT = Path("localnet-faults")
 RESULTS = Path("results/faults.json")
 EXPIRY_BLOCKS = 20  # short, so the expiry scenario takes ~20 s instead of ~60 s
-BANKS = ("BANKA", "BANKB", "BANKC", "BANKD")
 A, B, D = 0, 1, 3   # bank indices used by the scenarios
 DEPOSIT = 10_000
-POLL = 0.25         # seconds between checks while waiting
 
 
-class ScenarioFailed(Exception):
+class ScenarioFailed(NetError):
     """A check failed. The message says which."""
 
 
-def rpc_url(i: int) -> str:
-    return f"http://127.0.0.1:{localnet.ports(i)[1]}"
-
-
-def bank_url(i: int) -> str:
-    return f"http://127.0.0.1:{localnet.BANK_PORT + i}"
-
-
-def _split(name: str) -> tuple[str, int]:
-    """'node3' -> ('node', 3)."""
-    return name[:-1], int(name[-1])
-
-
-# ---------- process control ----------
-
-class Net:
-    """The local network's processes: start, crash and restart them one by one."""
-
-    def __init__(self, root: Path) -> None:
-        self.root = root
-        self.http = httpx.Client(timeout=30)  # > CometBFT's 10 s broadcast_tx_commit timeout
-        self._procs: dict[str, subprocess.Popen[bytes]] = {}
-        (root / "logs").mkdir(parents=True, exist_ok=True)
-
-    def _command(self, name: str) -> list[str]:
-        """How each process is started (the same commands as scripts/run_localnet.sh)."""
-        kind, i = _split(name)
-        match kind:
-            case "app":
-                return [sys.executable, "-m", "dswift.chain.abci", "--port", str(localnet.ports(i)[2])]
-            case "node":
-                return ["cometbft", "node", "--home", str(localnet.node_home(self.root, i))]
-            case "bank":
-                return [sys.executable, "-m", "dswift.bank.service", "--bank", BANKS[i],
-                        "--port", str(localnet.BANK_PORT + i), "--rpc", rpc_url(i),
-                        "--keys", str(self.root / "keys"), "--directory", str(self.root / "banks.json"),
-                        "--db", str(self.root / "banks" / f"{BANKS[i]}.sqlite")]
-            case _:
-                raise ValueError(f"unknown process {name!r}")
-
-    def _ready(self, name: str) -> bool:
-        """Is the process serving yet? app: accepts TCP; node: RPC answers; bank: API answers."""
-        kind, i = _split(name)
-        try:
-            match kind:
-                case "app":
-                    with socket.create_connection(("127.0.0.1", localnet.ports(i)[2]), timeout=0.5):
-                        return True
-                case "node":
-                    return self.http.get(f"{rpc_url(i)}/status").status_code == 200
-                case _:
-                    return self.http.get(f"{bank_url(i)}/accounts").status_code == 200
-        except (OSError, httpx.HTTPError):
-            return False
-
-    def start(self, *names: str) -> None:
-        """Start processes in order, each once the previous one is serving. Logs are appended,
-        so a restarted process continues its old log."""
-        for name in names:
-            with (self.root / "logs" / f"{name}.log").open("ab") as log:
-                proc = subprocess.Popen(self._command(name), stdout=log, stderr=subprocess.STDOUT,
-                                        start_new_session=True)  # Ctrl+C reaches only the harness
-            self._procs[name] = proc
-            deadline = time.monotonic() + 30
-            while not self._ready(name):
-                if proc.poll() is not None:
-                    raise ScenarioFailed(f"{name} exited at startup; see {self.root}/logs/{name}.log")
-                if time.monotonic() > deadline:
-                    raise ScenarioFailed(f"{name} not serving after 30 s")
-                time.sleep(POLL)
-
-    def crash(self, *names: str) -> None:
-        """SIGKILL: the process gets no chance to clean up."""
-        for name in names:
-            proc = self._procs.pop(name)
-            proc.send_signal(signal.SIGKILL)
-            proc.wait()
-
-    def crash_validator(self, i: int) -> None:
-        """A validator machine dies: its CometBFT node and its app."""
-        self.crash(f"node{i}", f"app{i}")
-
-    def start_validator(self, i: int) -> None:
-        self.start(f"app{i}", f"node{i}")
-
-    def start_all(self) -> None:
-        """Apps, then nodes, then (once blocks are being made) the bank services."""
-        self.start(*(f"app{i}" for i in range(localnet.NODES)))
-        self.start(*(f"node{i}" for i in range(localnet.NODES)))
-        wait_for("first blocks", lambda: self.height(0) >= 2, 30)
-        self.start(*(f"bank{i}" for i in range(len(BANKS))))
-
-    def cpu_seconds(self) -> dict[str, float]:
-        """CPU time (user + system, all threads) used so far by each running process, from
-        /proc (Linux). Sample twice and divide the difference by the wall time for utilization."""
-        tick = os.sysconf("SC_CLK_TCK")
-        usage: dict[str, float] = {}
-        for name, proc in self._procs.items():
-            try:
-                stat = Path(f"/proc/{proc.pid}/stat").read_text()
-            except OSError:
-                continue
-            rest = stat.rsplit(")", 1)[1].split()  # after "pid (comm)": rest[0] is field 3 (state)
-            usage[name] = (int(rest[11]) + int(rest[12])) / tick  # fields 14 (utime) and 15 (stime)
-        return usage
-
-    def stop_all(self) -> None:
-        """Graceful stop (SIGTERM), SIGKILL for anything still running after 5 s."""
-        for proc in self._procs.values():
-            proc.terminate()
-        for proc in self._procs.values():
-            try:
-                proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
-        self._procs.clear()
-        self.http.close()
-
-    # ---------- chain ----------
-
-    def _rpc(self, i: int, method: str) -> object:
-        body: object = self.http.get(f"{rpc_url(i)}/{method}").json()
-        return body
-
-    def height(self, i: int) -> int:
-        """Latest committed block height known to node i."""
-        h = json_field(self._rpc(i, "status"), "result", "sync_info", "latest_block_height")
-        if not isinstance(h, str):
-            raise ScenarioFailed(f"node{i} gave no height")
-        return int(h)
-
-    def app_state(self, i: int) -> tuple[int, str]:
-        """(height, app hash) of node i's app: the app's own view of its state."""
-        resp = self._rpc(i, "abci_info")
-        h = json_field(resp, "result", "response", "last_block_height")
-        app_hash = json_field(resp, "result", "response", "last_block_app_hash")
-        if not (isinstance(h, str) and isinstance(app_hash, str)):
-            raise ScenarioFailed(f"node{i} gave no abci_info")
-        return int(h), app_hash
-
-    # ---------- banks ----------
-
-    def _json(self, resp: httpx.Response, what: str) -> object:
-        if resp.status_code != 200:
-            raise ScenarioFailed(f"{what}: HTTP {resp.status_code} {resp.text}")
-        body: object = resp.json()
-        return body
-
-    def open_account(self, bank: int, owner: str, deposit: int) -> str:
-        data = self._json(self.http.post(f"{bank_url(bank)}/accounts", json={"owner": owner, "deposit": deposit}),
-                          f"open account at {BANKS[bank]}")
-        account = json_field(data, "account_id")
-        if not isinstance(account, str):
-            raise ScenarioFailed("no account_id in response")
-        return account
-
-    def balance(self, bank: int, account: str) -> int:
-        data = self._json(self.http.get(f"{bank_url(bank)}/accounts/{account}"), f"balance of {account}")
-        value = json_field(data, "balance")
-        if not isinstance(value, int):
-            raise ScenarioFailed("no balance in response")
-        return value
-
-    def pay(self, bank: int, from_account: str, to_bank: int, to_account: str, amount: int) -> tuple[str, str]:
-        """A private payment. Returns (UETR, status right after the request)."""
-        data = self._json(self.http.post(f"{bank_url(bank)}/payments", json={
-            "from_account": from_account, "to_bank": BANKS[to_bank], "to_account": to_account,
-            "creditor_name": "Customer", "amount": amount}), f"payment from {BANKS[bank]}")
-        uetr, status = json_field(data, "payment_id"), json_field(data, "status")
-        if not (isinstance(uetr, str) and isinstance(status, str)):
-            raise ScenarioFailed("no payment_id/status in response")
-        return uetr, status
-
-    def status(self, bank: int, uetr: str) -> str | None:
-        """A payment's status at one bank, or None if that bank has no record of it."""
-        resp = self.http.get(f"{bank_url(bank)}/payments/{uetr}")
-        if resp.status_code == 404:
-            return None
-        value = json_field(self._json(resp, f"status of {uetr}"), "status")
-        return value if isinstance(value, str) else None
-
-
-# ---------- waiting and checking ----------
-
-def wait_for(what: str, check: Callable[[], bool], timeout: float) -> float:
-    """Poll until `check` is true; return the seconds it took. A failing request counts as false."""
-    start = time.monotonic()
-    while True:
-        try:
-            if check():
-                return time.monotonic() - start
-        except (httpx.HTTPError, ScenarioFailed):
-            pass
-        if time.monotonic() - start > timeout:
-            raise ScenarioFailed(f"timed out after {timeout:.0f} s waiting for: {what}")
-        time.sleep(POLL)
-
+# ---------- checking ----------
 
 def holds(what: str, check: Callable[[], bool], seconds: float) -> None:
     """`check` must stay true for `seconds` (e.g. "credited exactly once", "chain stays halted")."""
@@ -443,26 +231,17 @@ def _summary(scenario: Scenario) -> str:
     return " ".join((scenario.run.__doc__ or "").split(".")[0].split())
 
 
-def _port_open(port: int) -> bool:
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=0.3):
-            return True
-    except OSError:
-        return False
-
-
 def run_scenario(scenario: Scenario) -> Result:
     """Fresh network, start everything, run the scenario, stop everything (even on failure)."""
     print(f"\n== {scenario.name}: {_summary(scenario)}", flush=True)
-    with contextlib.redirect_stdout(io.StringIO()):  # build() prints the port table
-        localnet.build(ROOT, EXPIRY_BLOCKS)
+    build(ROOT, EXPIRY_BLOCKS)
     net, log = Net(ROOT), Log()
     start = time.monotonic()
     error: str | None = None
     try:
         net.start_all()
         scenario.run(net, log)
-    except ScenarioFailed as e:
+    except NetError as e:  # a failed check, or a process that didn't start
         error = str(e)
         print(f"  FAIL {error}  (logs in {ROOT}/logs)", flush=True)
     finally:
@@ -485,8 +264,10 @@ def main() -> None:
     unknown = sorted(set(chosen) - set(names))
     if unknown:
         raise SystemExit(f"unknown scenario(s): {', '.join(unknown)}")
-    if any(_port_open(p) for p in (localnet.ports(0)[1], localnet.BANK_PORT)):
-        raise SystemExit("ports in use: stop the running localnet first")
+    try:
+        check_ports_free()
+    except NetError as e:
+        raise SystemExit(str(e)) from e
 
     results = [run_scenario(s) for s in SCENARIOS if s.name in chosen]
     RESULTS.parent.mkdir(exist_ok=True)

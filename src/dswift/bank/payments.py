@@ -20,7 +20,7 @@ import base64
 import contextlib
 import logging
 import uuid
-from collections.abc import Coroutine, Mapping
+from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Protocol
@@ -28,14 +28,16 @@ from typing import Protocol
 import httpx
 
 from dswift.bank import ledger
-from dswift.bank.chain_client import ChainPayment, Cosigner, TxResult, field
+from dswift.bank.chain_client import Cosigner
 from dswift.bank.ledger import LedgerError
+from dswift.bank.node import Block, TxResult
 from dswift.bank.store import Delivery, Direction, LocalStatus, Store, StoredPayment, Tx
-from dswift.bank.watcher import Block, PaymentExpired
 from dswift.chain.rules import Code
+from dswift.chain.state import Payment, PaymentStatus
 from dswift.core import crypto, pacs008
+from dswift.core.jsonpath import JsonError, get, get_int, get_str
 from dswift.core.keys import BankKeys
-from dswift.core.pacs008 import CreditTransfer
+from dswift.core.pacs008 import CreditTransfer, uetr_str
 from dswift.core.tx import (
     PaymentAck,
     PaymentCommit,
@@ -49,7 +51,7 @@ from dswift.core.tx import (
 RECONCILE_INTERVAL = 0.5  # seconds between retry passes (sooner when one of our commits lands)
 DELIVERY_CONCURRENCY = 32  # payloads being posted to other banks at once
 CURRENCY = "EUR"
-log = logging.getLogger("dswift.payments")
+log = logging.getLogger(__name__)
 
 
 class PaymentError(Exception):
@@ -65,7 +67,7 @@ class Chain(Protocol):
     async def enc_pubkey(self, bank_id: str) -> bytes:
         """A bank's encryption key, from chain state."""
         ...
-    async def payment(self, payment_id: bytes) -> ChainPayment | None:
+    async def payment(self, payment_id: bytes) -> Payment | None:
         """A payment's on-chain record, or None if it isn't committed."""
         ...
     async def submit(self, kind: TxKind, cosign: Cosigner | None = None) -> TxResult:
@@ -84,11 +86,7 @@ class SettlementResult:
 
 # Chain rejections that may succeed on retry. Anything else is final.
 _TRANSIENT = {None, Code.BAD_NONCE}
-
-
-def uetr_str(payment_id: bytes) -> str:
-    """16 payment-ID bytes -> the UETR as text (for URLs and logs)."""
-    return str(uuid.UUID(bytes=payment_id))
+_UNANSWERED = {LocalStatus.CREATED, LocalStatus.PENDING}  # outgoing payments the receiver hasn't answered
 
 
 class PaymentEngine:
@@ -148,7 +146,7 @@ class PaymentEngine:
                 payment_id=uetr.bytes, direction=Direction.OUT, counterparty=to_bank,
                 local_account=debtor_account, amount=amount, salt=salt, payload=payload,
                 status=LocalStatus.CREATED))
-            tx.enqueue_delivery(uetr.bytes, to_bank, crypto.seal_payload(receiver_key, uetr.bytes, salt, payload))
+            tx.enqueue_delivery(uetr.bytes, to_bank, crypto.seal_payload(receiver_key, salt, payload))
         # First attempt now, in the background: the customer gets an answer without waiting for a
         # block (or for a halted chain). The reconcile loop retries if this attempt fails.
         self._spawn(self._submit_commit(uetr.bytes, first=True))
@@ -160,17 +158,22 @@ class PaymentEngine:
         self._background.add(task)
         task.add_done_callback(self._background.discard)
 
-    async def _submit_commit(self, payment_id: bytes, first: bool = False) -> None:
-        """Put a CREATED payment's commitment on-chain. Idempotent; skipped while an earlier
-        attempt is still in flight. `first`: the attempt right after creation, which can't have
-        landed yet, so it skips asking the chain."""
-        if payment_id in self._committing:
+    @staticmethod
+    async def _one_at_a_time(busy: set[bytes], payment_id: bytes, attempt: Callable[[], Awaitable[None]]) -> None:
+        """Run `attempt` unless an earlier one for this payment is still in flight (it may just be
+        waiting in the mempool), so a slow submission is never sent twice."""
+        if payment_id in busy:
             return
-        self._committing.add(payment_id)
+        busy.add(payment_id)
         try:
-            await self._commit_once(payment_id, first)
+            await attempt()
         finally:
-            self._committing.discard(payment_id)
+            busy.discard(payment_id)
+
+    async def _submit_commit(self, payment_id: bytes, first: bool = False) -> None:
+        """Put a CREATED payment's commitment on-chain. Idempotent. `first`: the attempt right after
+        creation, which can't have landed yet, so it skips asking the chain."""
+        await self._one_at_a_time(self._committing, payment_id, lambda: self._commit_once(payment_id, first))
 
     async def _commit_once(self, payment_id: bytes, first: bool) -> None:
         """One attempt at _submit_commit: submit, then refund if the chain rejects it for good."""
@@ -185,12 +188,9 @@ class PaymentEngine:
         if result.ok or result.code == Code.DUPLICATE_PAYMENT or result.code in _TRANSIENT:
             return  # on-chain (the watcher moves it to PENDING), or retried on the next pass
         with self._store.transaction() as tx:  # rejected for good: give the money back
-            current = tx.get_payment(payment_id)
-            if current is not None and current.status is LocalStatus.CREATED:
-                ledger.credit(tx, p.local_account, p.amount)
-                tx.set_payment_status(payment_id, LocalStatus.REJECTED)
-                tx.mark_delivered(payment_id)
-        log.warning("payment %s rejected by the chain (%s); refunded %s", uetr_str(payment_id), result.log, p.local_account)
+            if self._refund(tx, p, {LocalStatus.CREATED}, LocalStatus.REJECTED):
+                log.warning("payment %s rejected by the chain (%s); refunded %s",
+                            uetr_str(payment_id), result.log, p.local_account)
 
     async def _deliver(self) -> None:
         """Post queued sealed payloads to their receivers, concurrently, once their commitment is
@@ -240,9 +240,9 @@ class PaymentEngine:
             raise NotYetCommitted("commitment not on-chain yet")
         if on_chain.sender != sender or on_chain.receiver != self.bank_id:
             raise PaymentError("on-chain payment is between different banks")
-        opened = crypto.open_payload(self._keys.enc_key, payment_id, sealed)  # DecryptionError
-        ct = pacs008.parse(opened.payload)                                     # Pacs008Error
-        if ct.payment_id != payment_id:
+        opened = crypto.open_payload(self._keys.enc_key, sealed)  # DecryptionError
+        ct = pacs008.parse(opened.payload)                         # Pacs008Error
+        if ct.payment_id != payment_id:  # what ties this payload to this payment (the box itself doesn't)
             raise PaymentError("UETR in the payload doesn't match the payment ID")
         if ct.debtor_bank != sender or ct.creditor_bank != self.bank_id:
             raise PaymentError("payload names different banks than the delivery")
@@ -259,16 +259,10 @@ class PaymentEngine:
 
     async def _answer(self, payment_id: bytes, first: bool = False) -> None:
         """Accept or reject a verified incoming payment on-chain. The customer is credited only when
-        the watcher sees our accepting PaymentAck in a block. Skipped while an earlier answer is in
-        flight. `first`: the attempt right after receive(), which just read the payment from the
-        chain, so it skips asking again (if it expired meanwhile, the ack fails harmlessly)."""
-        if payment_id in self._answering:
-            return
-        self._answering.add(payment_id)
-        try:
-            await self._answer_once(payment_id, first)
-        finally:
-            self._answering.discard(payment_id)
+        the watcher sees our accepting PaymentAck in a block. `first`: the attempt right after
+        receive(), which just read the payment from the chain, so it skips asking again (if it
+        expired meanwhile, the ack fails harmlessly)."""
+        await self._one_at_a_time(self._answering, payment_id, lambda: self._answer_once(payment_id, first))
 
     async def _answer_once(self, payment_id: bytes, first: bool) -> None:
         """One attempt at _answer."""
@@ -279,7 +273,7 @@ class PaymentEngine:
             creditor_exists = tx.get_account(p.local_account) is not None
         if not first:
             on_chain = await self._chain.payment(payment_id)
-            if on_chain is None or on_chain.status != "pending":
+            if on_chain is None or on_chain.status is not PaymentStatus.PENDING:
                 return  # already answered or expired; the watcher records the outcome
         result = await self._chain.submit(PaymentAck(
             payment_id=payment_id, accepted=creditor_exists,
@@ -301,7 +295,7 @@ class PaymentEngine:
         And block events:
           payment_expired       -> refund (as sender) or close (as receiver) (_on_expired)
         """
-        for signed in block.txs:
+        for signed in block.executed():
             match signed.kind:
                 case PublicPayment(to_bank=to_bank, amount=amount, creditor_account=creditor) if (
                     to_bank == self.bank_id and creditor
@@ -323,18 +317,25 @@ class PaymentEngine:
                     log.info("block %d: settled %d payments between %s and %s", block.height, len(ids), payer, payee)
                 case _:
                     pass
-        for event in block.events:
-            match event:
-                case PaymentExpired(payment_id=pid):
-                    self._on_expired(tx, pid)
+        for pid in block.expired:
+            self._on_expired(tx, pid)
 
-    def _transition(self, tx: Tx, payment_id: bytes, allowed: set[LocalStatus], new: LocalStatus) -> StoredPayment | None:
+    def _transition(self, tx: Tx, payment_id: bytes, allowed: set[LocalStatus], new: LocalStatus) -> bool:
         """Move a payment to `new` if it's in one of the `allowed` states; otherwise leave it alone."""
         p = tx.get_payment(payment_id)
         if p is None or p.status not in allowed:
-            return None
+            return False
         tx.set_payment_status(payment_id, new)
-        return p
+        return True
+
+    def _refund(self, tx: Tx, p: StoredPayment, allowed: set[LocalStatus], new: LocalStatus) -> bool:
+        """An outgoing payment ends unpaid (rejected or expired): if it's in one of the `allowed`
+        states, move it to `new`, give the customer the money back and stop delivering its payload."""
+        if not self._transition(tx, p.payment_id, allowed, new):
+            return False
+        ledger.credit(tx, p.local_account, p.amount)
+        tx.mark_delivered(p.payment_id)
+        return True
 
     def _on_ack(self, tx: Tx, payment_id: bytes, signer: str, accepted: bool) -> None:
         """A PaymentAck landed in a block. Two cases:
@@ -346,10 +347,8 @@ class PaymentEngine:
             return
         if p.direction is Direction.OUT and signer == p.counterparty:  # the receiver answered our payment
             if accepted:
-                self._transition(tx, payment_id, {LocalStatus.CREATED, LocalStatus.PENDING}, LocalStatus.ACCEPTED)
-            elif self._transition(tx, payment_id, {LocalStatus.CREATED, LocalStatus.PENDING}, LocalStatus.REJECTED):
-                ledger.credit(tx, p.local_account, p.amount)  # refund
-                tx.mark_delivered(payment_id)
+                self._transition(tx, payment_id, _UNANSWERED, LocalStatus.ACCEPTED)
+            elif self._refund(tx, p, _UNANSWERED, LocalStatus.REJECTED):
                 log.info("payment %s rejected by %s; refunded %s", uetr_str(payment_id), signer, p.local_account)
         elif p.direction is Direction.IN and signer == self.bank_id:  # our own answer is now final
             if accepted and self._transition(tx, payment_id, {LocalStatus.RECEIVED}, LocalStatus.ACCEPTED):
@@ -366,9 +365,7 @@ class PaymentEngine:
         if p is None:
             return
         if p.direction is Direction.OUT:
-            if self._transition(tx, payment_id, {LocalStatus.CREATED, LocalStatus.PENDING}, LocalStatus.EXPIRED):
-                ledger.credit(tx, p.local_account, p.amount)  # refund
-                tx.mark_delivered(payment_id)
+            if self._refund(tx, p, _UNANSWERED, LocalStatus.EXPIRED):
                 log.info("payment %s expired; refunded %s", uetr_str(payment_id), p.local_account)
         else:
             self._transition(tx, payment_id, {LocalStatus.RECEIVED}, LocalStatus.EXPIRED)
@@ -395,13 +392,13 @@ class PaymentEngine:
             resp = await self._http.post(f"{url}/settlements/{self.bank_id}", params={"delegated": "true"})
             data: object = resp.json()
             if resp.status_code != 200:
-                raise PaymentError(f"{counterparty} could not settle: {field(data, 'detail')}")
-            payer, payee, amount = field(data, "payer"), field(data, "payee"), field(data, "amount")
-            count, height = field(data, "payments"), field(data, "block")
-            if not (isinstance(payer, str) and isinstance(payee, str) and isinstance(amount, int)
-                    and isinstance(count, int)):
-                raise PaymentError(f"unexpected response from {counterparty}")
-            return SettlementResult(payer, payee, amount, count, height if isinstance(height, int) else None)
+                raise PaymentError(f"{counterparty} could not settle: {get(data, 'detail')}")
+            try:
+                height = get(data, "block")
+                return SettlementResult(get_str(data, "payer"), get_str(data, "payee"), get_int(data, "amount"),
+                                        get_int(data, "payments"), height if isinstance(height, int) else None)
+            except JsonError as e:
+                raise PaymentError(f"unexpected response from {counterparty}: {e}") from e
 
         async def cosign(body: bytes) -> bytes:
             """Ask the payee to co-sign the settlement body. ChainClient.submit calls this under the
@@ -409,9 +406,9 @@ class PaymentEngine:
             """
             resp = await self._http.post(f"{url}/settlements/cosign", json={"body": body.hex()})
             data: object = resp.json()
-            signature = field(data, "co_signature")
+            signature = get(data, "co_signature")
             if resp.status_code != 200 or not isinstance(signature, str):
-                raise PaymentError(f"{counterparty} refused to co-sign: {field(data, 'detail')}")
+                raise PaymentError(f"{counterparty} refused to co-sign: {get(data, 'detail')}")
             return bytes.fromhex(signature)
 
         result = await self._chain.submit(
@@ -440,7 +437,7 @@ class PaymentEngine:
                 expected += p.amount if p.direction is Direction.IN else -p.amount  # IN: payer paid us
         if amount != expected:
             raise PaymentError(f"amount {amount} doesn't match our records ({expected})")
-        return self._keys.sign_key.sign(body)
+        return self._keys.sign(body)
 
     # ---------- the reconcile loop ----------
 
