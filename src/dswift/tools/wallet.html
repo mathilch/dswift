@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dswift bank</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --paper: #ffffff;
+    --ink: #1d2733;
+    --muted: #5b6673;
+    --line: #e3e7ec;
+    --field: #f5f7f9;
+    --action: #0e6b5e;
+    --action-hover: #0a564b;
+    --ledger: #1f2a36;
+    --ledger-line: #33414f;
+    --ledger-ink: #dde5ee;
+    --ledger-muted: #8da0b3;
+    --hash: #a9c1d9;
+    --mine: #f2c14e;
+    --good: #1e7d46;
+    --wait: #a2680f;
+    --bad: #b42b2b;
+    --serif: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.5 var(--sans); color: var(--ink); background: var(--paper); }
+  .app { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); min-height: 100vh; }
+
+  /* the customer's side */
+  .bank { padding: 28px 40px 48px; max-width: 760px; }
+  .bank header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 28px; }
+  .bank header h1 { font: 600 20px/1 var(--serif); margin: 0 auto 0 0; }
+  select, input { font: inherit; color: inherit; background: var(--field); border: 1px solid var(--line);
+                  border-radius: 6px; padding: 7px 10px; min-width: 0; }
+  ::placeholder { color: #a3acb6; }
+  select:focus, input:focus, button:focus-visible { outline: 2px solid var(--action); outline-offset: 1px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 8px 16px; cursor: pointer;
+           background: var(--action); color: #fff; }
+  button:hover { background: var(--action-hover); }
+  button.quiet { background: transparent; color: var(--action); padding: 8px 4px; }
+  button.quiet:hover { text-decoration: underline; background: transparent; }
+  button:disabled { opacity: .5; cursor: default; }
+
+  .holder { color: var(--muted); margin: 0; }
+  .balance { font: 400 56px/1.1 var(--serif); letter-spacing: -0.01em; margin: 4px 0 32px;
+             font-variant-numeric: tabular-nums; }
+  h2 { font: 600 17px/1.3 var(--serif); margin: 36px 0 12px; }
+  .form { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: end; }
+  .form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+  .span2 { grid-column: span 2; } .span3 { grid-column: span 3; } .span4 { grid-column: span 4; }
+  .note { font-size: 14px; color: var(--muted); min-height: 21px; margin: 8px 0 0; }
+  .note.error { color: var(--bad); }
+
+  .payments { list-style: none; margin: 0; padding: 0; }
+  .payments li { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 12px 0;
+                 border-top: 1px solid var(--line); }
+  .payments li:last-child { border-bottom: 1px solid var(--line); }
+  .who { font-weight: 600; }
+  .detail { font-size: 13px; color: var(--muted); }
+  .amount { font: 17px/1.3 var(--serif); text-align: right; font-variant-numeric: tabular-nums; }
+  .status { font-size: 13px; text-align: right; }
+  .status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                    margin-right: 6px; background: currentColor; }
+  .s-accepted, .s-settled { color: var(--good); }
+  .s-created, .s-pending { color: var(--wait); }
+  .s-rejected, .s-expired { color: var(--bad); }
+  .empty { color: var(--muted); padding: 12px 0; }
+
+  .check { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  .check label { font-size: 14px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .verdict { margin-top: 14px; padding: 14px 16px; border-radius: 6px; border-left: 4px solid; max-width: 62ch; }
+  .verdict.yes { border-color: var(--good); background: #eef7f1; }
+  .verdict.no { border-color: var(--bad); background: #fbefef; }
+  .verdict p { margin: 0; }
+  .verdict p + p { margin-top: 6px; font-size: 14px; color: var(--muted); }
+
+  /* what every bank sees */
+  .ledger { background: var(--ledger); color: var(--ledger-ink); padding: 28px 32px; display: flex;
+            flex-direction: column; max-height: 100vh; position: sticky; top: 0; }
+  .ledger h2 { margin: 0; color: var(--ledger-ink); font-size: 20px; }
+  .ledger .sub { color: var(--ledger-muted); font-size: 14px; margin: 4px 0 20px; max-width: 46ch; }
+  .feed { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+  .block { padding: 10px 0; border-top: 1px solid var(--ledger-line); }
+  .block-head { color: var(--ledger-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .block.quiet .block-head { font-size: 12px; }
+  .tx { margin: 6px 0 0; padding: 4px 0 4px 10px; border-left: 3px solid transparent; }
+  .tx.mine { border-color: var(--mine); }
+  .tx .what { font-size: 14px; }
+  .tx .hashes { font: 12px/1.5 var(--mono); color: var(--hash); word-break: break-all; }
+  .tx .tag { color: var(--mine); font-size: 12px; font-weight: 600; margin-left: 6px; }
+  .tx.failed .what { color: var(--ledger-muted); text-decoration: line-through; }
+  .tx.fresh { animation: flash 1.6s ease-out; }
+  @keyframes flash { from { background: rgba(242, 193, 78, .28); } to { background: transparent; } }
+  @media (prefers-reduced-motion: reduce) { .tx.fresh { animation: none; } }
+  .ops { border-top: 1px solid var(--ledger-line); padding-top: 14px; margin-top: 10px; font-size: 14px;
+         color: var(--ledger-muted); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .ops select { background: var(--ledger-line); border-color: var(--ledger-line); color: var(--ledger-ink); }
+  .ops button { background: var(--ledger-line); color: var(--ledger-ink); }
+  .ops button:hover { background: #3f5062; }
+  .ops .note { color: var(--ledger-muted); width: 100%; margin: 0; }
+
+  @media (max-width: 900px) {
+    .app { grid-template-columns: 1fr; }
+    .ledger { position: static; max-height: none; }
+    .bank { padding: 20px; }
+    .form { grid-template-columns: 1fr 1fr; }
+    .span2, .span3, .span4 { grid-column: span 2; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <main class="bank">
+    <header>
+      <h1>dswift bank</h1>
+      <select id="bank" aria-label="Bank"></select>
+      <select id="account" aria-label="Account"></select>
+      <button class="quiet" id="new-account-toggle" type="button">Open an account</button>
+    </header>
+
+    <form id="open" class="form" hidden>
+      <label class="span3">Your name<input name="owner" required autocomplete="off"></label>
+      <label class="span2">First deposit (EUR)<input name="deposit" type="number" min="0" step="0.01" value="1000"></label>
+      <button>Open</button>
+    </form>
+    <p class="note" id="open-note"></p>
+
+    <section id="signed-in" hidden>
+      <p class="holder" id="holder"></p>
+      <p class="balance" id="balance"></p>
+
+      <h2>Send money</h2>
+      <form id="send" class="form">
+        <label class="span2">To bank<select name="to_bank" id="to-bank"></select></label>
+        <label class="span2">Account<input name="to_account" placeholder="BANKB-0001" required autocomplete="off"></label>
+        <label class="span2">Their name<input name="creditor_name" required autocomplete="off"></label>
+        <label class="span2">Amount (EUR)<input name="amount" type="number" min="0.01" step="0.01" required></label>
+        <label class="span3">Message<input name="remittance_info" maxlength="140" placeholder="Rent October" autocomplete="off"></label>
+        <button>Send</button>
+      </form>
+      <p class="note" id="send-note"></p>
+
+      <h2>Payments</h2>
+      <ul class="payments" id="payments"></ul>
+
+      <h2>Is my money counted?</h2>
+      <div class="check">
+        <button id="check" type="button">Check my balance</button>
+        <label><input type="checkbox" id="lie"> Simulate a bank that hides part of my balance</label>
+      </div>
+      <div id="verdict"></div>
+    </section>
+  </main>
+
+  <aside class="ledger" aria-label="What every bank sees">
+    <h2>What every bank sees</h2>
+    <p class="sub">The chain, read live from the observer node. Every member bank sees exactly this.</p>
+    <ol class="feed" id="feed"></ol>
+    <div class="ops">
+      Bank operations:
+      <button id="audit" type="button">Run audit</button>
+      <span>Settle with</span>
+      <select id="counterparty" aria-label="Settle with"></select>
+      <button id="settle" type="button">Settle</button>
+      <p class="note" id="ops-note"></p>
+    </div>
+  </aside>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { bank: null, account: null, myPayments: new Set(), lastHeight: 0, blocks: [] };
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const eur = (cents) => "€" + (cents / 100).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const short = (hex, n = 12) => hex.slice(0, n) + "…";
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const SHOWN_TXS = 8;  // per block; a busy block (a load test) shows a count for the rest
+
+async function api(path, options = {}) {
+  const resp = await fetch(path, { headers: { "content-type": "application/json" }, ...options });
+  const data = await resp.json();
+  if (!resp.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+  return data;
+}
+
+function note(id, text, error = false) {
+  $(id).textContent = text;
+  $(id).classList.toggle("error", error);
+}
+
+// ---------- banks and accounts ----------
+
+async function loadBanks() {
+  const banks = await api("/api/banks");
+  for (const select of [$("bank"), $("to-bank"), $("counterparty")]) {
+    select.innerHTML = banks.map((b) => `<option>${b}</option>`).join("");
+  }
+  $("to-bank").value = banks[1] ?? banks[0];
+  await chooseBank(banks[0]);
+}
+
+async function chooseBank(bank, select = null) {
+  state.bank = bank;
+  $("bank").value = bank;
+  $("counterparty").value = [...$("counterparty").options].find((o) => o.value !== bank)?.value ?? bank;
+  const accounts = await api(`/api/banks/${bank}/accounts`);
+  $("account").innerHTML = accounts.length
+    ? accounts.map((a) => `<option value="${esc(a.account_id)}">${esc(a.owner)}, ${esc(a.account_id)}</option>`).join("")
+    : `<option value="">No accounts yet</option>`;
+  $("open").hidden = accounts.length > 0;
+  chooseAccount(select ?? accounts[0]?.account_id ?? null);
+}
+
+function chooseAccount(account) {
+  state.account = account;
+  note("open-note", "");
+  state.myPayments.clear();
+  if (account) $("account").value = account;
+  $("signed-in").hidden = !account;
+  $("verdict").innerHTML = "";
+  note("send-note", "");
+  refreshAccount();
+}
+
+async function refreshAccount() {
+  if (!state.account) return;
+  const { bank, account } = state;
+  try {
+    const data = await api(`/api/banks/${bank}/accounts/${account}`);
+    if (bank !== state.bank || account !== state.account) return;  // switched meanwhile
+    $("holder").textContent = `${data.account.owner}, account ${account} at ${bank}`;
+    $("balance").textContent = eur(data.account.balance);
+    state.myPayments = new Set(data.payments.map((p) => p.payment_id.replaceAll("-", "")));
+    $("payments").innerHTML = data.payments.length ? data.payments.map(paymentRow).join("")
+      : `<li class="empty">No payments yet.</li>`;
+  } catch (e) {
+    note("send-note", e.message, true);
+  }
+}
+
+function paymentRow(p) {
+  const out = p.direction === "out";
+  const who = out ? `To ${esc(p.creditor_name)}` : `From ${esc(p.debtor_name)}`;
+  const where = out ? `${esc(p.creditor_account)} at ${esc(p.counterparty)}` : `${esc(p.debtor_account)} at ${esc(p.counterparty)}`;
+  const message = p.remittance_info ? `“${esc(p.remittance_info)}”, ` : "";
+  return `<li>
+    <span class="who">${who}</span><span class="amount">${out ? "−" : "+"}${eur(p.amount)}</span>
+    <span class="detail">${message}${where}</span><span class="status s-${esc(p.status)}">${esc(p.status)}</span>
+  </li>`;
+}
+
+$("bank").addEventListener("change", (e) => chooseBank(e.target.value));
+$("account").addEventListener("change", (e) => chooseAccount(e.target.value || null));
+$("new-account-toggle").addEventListener("click", () => { $("open").hidden = !$("open").hidden; });
+
+$("open").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  try {
+    const opened = await api(`/api/banks/${state.bank}/accounts`, { method: "POST", body: JSON.stringify({
+      owner: form.get("owner"), deposit: Math.round(Number(form.get("deposit")) * 100) }) });
+    e.target.reset();
+    await chooseBank(state.bank, opened.account_id);
+    $("open").hidden = true;
+    note("open-note", `Opened ${opened.account_id} for ${opened.owner}.`);
+  } catch (err) { note("open-note", err.message, true); }
+});
+
+$("send").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = new FormData(e.target);
+  const body = { from_account: state.account, to_bank: form.get("to_bank"), to_account: form.get("to_account").trim(),
+                 creditor_name: form.get("creditor_name").trim(), amount: Math.round(Number(form.get("amount")) * 100),
+                 remittance_info: form.get("remittance_info").trim() };
+  try {
+    await api(`/api/banks/${state.bank}/payments`, { method: "POST", body: JSON.stringify(body) });
+    note("send-note", `Sent ${eur(body.amount)} to ${body.creditor_name}. ${body.to_bank} accepts it in a few seconds.`);
+    e.target.reset();
+    $("to-bank").value = body.to_bank;
+    refreshAccount();
+  } catch (err) { note("send-note", err.message, true); }
+});
+
+$("check").addEventListener("click", async () => {
+  const lie = $("lie").checked;
+  $("check").disabled = true;
+  try {
+    const r = await api(`/api/banks/${state.bank}/accounts/${state.account}/check?lie=${lie}`, { method: "POST" });
+    $("verdict").innerHTML = r.counted
+      ? `<div class="verdict yes"><p>Counted. Your ${eur(r.balance)} is part of ${state.bank}'s total of ${eur(r.total)}, posted on the chain in block ${r.height}.</p>
+         <p>Checked by this app against the root from the observer node, not by trusting ${state.bank}. Nothing about other customers was revealed.</p></div>`
+      : `<div class="verdict no"><p>Not verified: ${esc(r.reason)}.</p>
+         <p>${r.reason.includes("not in the latest audit") ? `${state.bank} audits every minute; or use “Run audit” under bank operations.`
+            : lie ? `The balance the bank shows you doesn't match what it committed to on the chain.` : ""}</p></div>`;
+  } catch (err) {
+    $("verdict").innerHTML = `<div class="verdict no"><p>${esc(err.message)}</p></div>`;
+  } finally { $("check").disabled = false; }
+});
+
+// ---------- the chain ----------
+
+function txText(t) {
+  const id = (hex) => short(hex, 8);
+  switch (t.kind) {
+    case "PaymentCommit":
+      return [`${t.signer} commits a payment to ${t.to_bank}`, `payment ${id(t.payment_id)}  hash ${short(t.commitment, 24)}`];
+    case "PaymentAck":
+      return [`${t.signer} ${t.accepted ? "accepts" : "rejects"} payment ${id(t.payment_id)}`, ""];
+    case "Settle":
+      return [`${t.payer} pays ${t.payee} ${eur(t.amount)}, net of ${plural(t.payments, "payment")}`, ""];
+    case "PostAuditRoot":
+      return [`${t.signer} posts its audit: total liabilities ${eur(t.total)}`, `root ${short(t.root_hash, 24)}`];
+    case "PublicPayment":
+      return [`${t.signer} pays ${t.to_bank} ${eur(t.amount)} in public`, `${t.debtor_account || "?"} to ${t.creditor_account || "?"}`];
+    default:
+      return ["An unreadable transaction", ""];
+  }
+}
+
+function txItem(t, fresh) {
+  const [what, hashes] = txText(t);
+  const mine = t.payment_id && state.myPayments.has(t.payment_id);
+  const classes = ["tx", mine && "mine", !t.ok && "failed", fresh && mine && "fresh"].filter(Boolean).join(" ");
+  return `<div class="${classes}"><div class="what">${esc(what)}${mine ? `<span class="tag">your payment</span>` : ""}${t.ok ? "" : ` (rejected: ${esc(t.rejected)})`}</div>
+    ${hashes ? `<div class="hashes">${esc(hashes)}</div>` : ""}</div>`;
+}
+
+function renderFeed(freshFrom) {
+  const items = [];
+  let quiet = [];
+  const flushQuiet = () => {
+    if (!quiet.length) return;
+    const range = quiet.length === 1 ? `Block ${quiet[0]}` : `Blocks ${quiet[quiet.length - 1]}–${quiet[0]}`;
+    items.push(`<li class="block quiet"><div class="block-head">${range}: no transactions</div></li>`);
+    quiet = [];
+  };
+  for (const b of [...state.blocks].reverse()) {
+    if (!b.txs.length && !b.expired.length) { quiet.push(b.height); continue; }
+    flushQuiet();
+    const time = new Date(b.time * 1000).toLocaleTimeString("en-GB");
+    const expired = b.expired.map((pid) => `<div class="tx${state.myPayments.has(pid) ? " mine" : ""}"><div class="what">Payment ${short(pid, 8)} expired</div></div>`);
+    const hidden = b.txs.length - SHOWN_TXS;
+    const more = hidden > 0 ? `<div class="tx"><div class="what">and ${plural(hidden, "more transaction")}</div></div>` : "";
+    items.push(`<li class="block"><div class="block-head">Block ${b.height}, ${time}</div>
+      ${b.txs.slice(0, SHOWN_TXS).map((t) => txItem(t, b.height >= freshFrom)).join("")}${more}${expired.join("")}</li>`);
+  }
+  flushQuiet();
+  $("feed").innerHTML = items.join("");
+}
+
+async function refreshChain() {
+  try {
+    const { blocks } = await api(`/api/chain?after=${state.lastHeight}`);
+    if (!blocks.length) return;
+    const freshFrom = state.lastHeight ? blocks[0].height : Infinity;
+    state.blocks = [...state.blocks, ...blocks].slice(-40);
+    state.lastHeight = blocks[blocks.length - 1].height;
+    renderFeed(freshFrom);
+  } catch (e) {
+    $("feed").innerHTML = `<li class="block"><div class="block-head">${esc(e.message)}</div></li>`;
+  }
+}
+
+$("audit").addEventListener("click", async () => {
+  try {
+    const r = await api(`/api/banks/${state.bank}/audits`, { method: "POST" });
+    note("ops-note", `${state.bank} posted an audit of ${plural(r.accounts, "account")}, total ${eur(r.total)}, in block ${r.height}.`);
+  } catch (err) { note("ops-note", err.message, true); }
+});
+
+$("settle").addEventListener("click", async () => {
+  const other = $("counterparty").value;
+  try {
+    const r = await api(`/api/banks/${state.bank}/settlements/${other}`, { method: "POST" });
+    note("ops-note", `${r.payer} paid ${r.payee} ${eur(r.amount)} for ${plural(r.payments, "payment")}, in block ${r.block}.`);
+  } catch (err) { note("ops-note", err.message, true); }
+});
+
+loadBanks().catch((e) => note("open-note", e.message, true));
+refreshChain();
+setInterval(refreshAccount, 1000);
+setInterval(refreshChain, 1000);
+</script>
+</body>
+</html>

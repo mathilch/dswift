@@ -1,0 +1,153 @@
+{
+  "config": {
+    "kind": "private",
+    "rate": 150.0,
+    "duration": 30.0,
+    "accounts": 5,
+    "seed": 2,
+    "drain": 120.0
+  },
+  "valid": true,
+  "sent": 4595,
+  "offered_per_s": 153.19,
+  "outcomes": {
+    "accepted": 4595
+  },
+  "throughput_per_s": 133.38,
+  "latency_commit_s": {
+    "p50": 1.38,
+    "p95": 5.245,
+    "p99": 6.952,
+    "mean": 1.682,
+    "max": 7.721
+  },
+  "latency_accept_s": {
+    "p50": 4.016,
+    "p95": 8.706,
+    "p99": 9.846,
+    "mean": 4.449,
+    "max": 11.062
+  },
+  "latency_http_s": {
+    "p50": 0.009,
+    "p95": 0.033,
+    "p99": 0.052,
+    "mean": 0.013,
+    "max": 0.088
+  },
+  "blocks": 28,
+  "txs_per_block": {
+    "p50": 321.0,
+    "p95": 498.0,
+    "p99": 538.0,
+    "mean": 328.214,
+    "max": 538.0
+  },
+  "block_interval_s": {
+    "p50": 1.315,
+    "p95": 1.418,
+    "p99": 1.435,
+    "mean": 1.32,
+    "max": 1.435
+  },
+  "tx_results": {
+    "PaymentAck:OK": 4595,
+    "PaymentCommit:OK": 4595,
+    "PostAuditRoot:OK": 1
+  },
+  "generator_worst_lag_s": 0.048,
+  "timeline": [
+    {
+      "t": 0.0,
+      "submitted_per_s": 147.2,
+      "completed_per_s": 71.4,
+      "commit_p50": 1.011,
+      "final_p50": 2.987,
+      "final_p95": 4.243
+    },
+    {
+      "t": 5.0,
+      "submitted_per_s": 149.0,
+      "completed_per_s": 126.0,
+      "commit_p50": 1.313,
+      "final_p50": 3.932,
+      "final_p95": 4.791
+    },
+    {
+      "t": 10.0,
+      "submitted_per_s": 147.4,
+      "completed_per_s": 122.4,
+      "commit_p50": 1.366,
+      "final_p50": 3.876,
+      "final_p95": 4.861
+    },
+    {
+      "t": 15.0,
+      "submitted_per_s": 156.0,
+      "completed_per_s": 159.0,
+      "commit_p50": 1.396,
+      "final_p50": 3.946,
+      "final_p95": 6.465
+    },
+    {
+      "t": 20.0,
+      "submitted_per_s": 167.8,
+      "completed_per_s": 125.4,
+      "commit_p50": 1.79,
+      "final_p50": 5.429,
+      "final_p95": 9.85
+    },
+    {
+      "t": 25.0,
+      "submitted_per_s": 151.6,
+      "completed_per_s": 134.6,
+      "commit_p50": 1.683,
+      "final_p50": 5.043,
+      "final_p95": 8.489
+    },
+    {
+      "t": 30.0,
+      "submitted_per_s": 0.0,
+      "completed_per_s": 175.2,
+      "commit_p50": 0.0,
+      "final_p50": 0.0,
+      "final_p95": 0.0
+    },
+    {
+      "t": 35.0,
+      "submitted_per_s": 0.0,
+      "completed_per_s": 5.0,
+      "commit_p50": 0.0,
+      "final_p50": 0.0,
+      "final_p95": 0.0
+    }
+  ],
+  "cpu_while_sending": {
+    "app0": 0.28,
+    "app1": 0.28,
+    "app2": 0.28,
+    "app3": 0.27,
+    "app4": 0.26,
+    "bank0": 0.69,
+    "bank1": 0.68,
+    "bank2": 0.66,
+    "bank3": 0.7,
+    "node0": 0.23,
+    "node1": 0.23,
+    "node2": 0.23,
+    "node3": 0.23,
+    "node4": 0.17,
+    "generator0": 0.1,
+    "generator1": 0.1,
+    "generator2": 0.09,
+    "generator3": 0.1
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}

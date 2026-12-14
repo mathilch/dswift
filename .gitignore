@@ -6,8 +6,15 @@ dist/
 wheels/
 *.egg-info
 
-# Virtual environments
+# Virtual environment
 .venv
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+
+# Generated networks: node data, logs and private keys
+# (dswift-localnet build, dswift-faults, dswift-load)
 keys/
 localnet/
 localnet-faults/

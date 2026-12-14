@@ -3,7 +3,6 @@ from dataclasses import replace
 
 import pytest
 
-from dswift.core import curve, pedersen
 from dswift.core.liabilities import (
     Audit,
     ProofError,
@@ -19,7 +18,7 @@ BALANCES = {"BANKB-0001": 250, "BANKB-0002": 700, "BANKB-0003": 50}
 
 @pytest.fixture(scope="module")
 def audit() -> Audit:
-    return build_audit(BALANCES)  # ~0.4 s: six range proofs
+    return build_audit(BALANCES)
 
 
 def test_every_account_verifies(audit: Audit) -> None:
@@ -53,14 +52,6 @@ def test_claiming_a_higher_balance_fails(audit: Audit) -> None:
 def test_lowered_total_fails(audit: Audit) -> None:
     with pytest.raises(ProofError, match="doesn't open"):
         verify(prove(audit, "BANKB-0001"), replace(audit.root, total=999))
-
-
-def test_negative_sibling_fails(audit: Audit) -> None:
-    """A bank hiding a negative account would need a range proof for it; borrowing one doesn't work."""
-    proof = prove(audit, "BANKB-0001")
-    fake = replace(proof.path[0], commitment=pedersen.commit(-500, curve.random_scalar()))
-    with pytest.raises(ProofError, match="range proof is invalid"):
-        verify(replace(proof, path=(fake, *proof.path[1:])), audit.root)
 
 
 def test_swapped_sibling_hash_fails(audit: Audit) -> None:

@@ -158,7 +158,7 @@ def _post_audit_root(state: State, bank_id: str, a: PostAuditRoot, height: int) 
     the root commitment, so the public total is binding; customers check their own inclusion."""
     if len(a.root_hash) != 32:
         return Rejected(Code.INVALID, "root_hash must be 32 bytes")
-    if not 0 <= a.total < 2**pedersen.BITS:
+    if not 0 <= a.total < pedersen.VALUE_LIMIT:
         return Rejected(Code.INVALID, "total out of range")
     try:
         commitment = curve.point(a.commitment)

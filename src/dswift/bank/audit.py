@@ -3,7 +3,7 @@ on-chain, and serve each customer their inclusion proof.
 
 Flow of one audit:
   1. snapshot all balances (one short DB transaction)
-  2. build the tree off the event loop, because range proofs are CPU-heavy (~50 ms per node)
+  2. build the tree off the event loop (a commitment per node: milliseconds for thousands of accounts)
   3. post PostAuditRoot; the chain checks that the total opens the root commitment
   4. keep the tree in memory: GET /proofs/{account} answers from the audit that is on-chain
 A restarted bank has no audit in memory until its first audit runs, which happens right at startup.
@@ -61,7 +61,7 @@ class Auditor:
         async with self._lock:
             with self._store.transaction() as tx:
                 balances = {a.account_id: a.balance for a in ledger.accounts(tx)}
-            audit = await asyncio.to_thread(build_audit, balances)  # CPU-heavy: off the event loop
+            audit = await asyncio.to_thread(build_audit, balances)  # curve arithmetic: off the event loop
             root = audit.root
             result = await self._chain.submit(PostAuditRoot(
                 root_hash=root.root_hash, commitment=root.commitment, total=root.total,

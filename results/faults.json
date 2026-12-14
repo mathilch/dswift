@@ -3,80 +3,80 @@
     "name": "validator-crash",
     "passed": true,
     "error": null,
-    "seconds": 37.4,
+    "seconds": 37.0,
     "steps": [
       "node3 down: chain still makes blocks (3 in 8.6 s)",
-      "payment between healthy banks completes (7.1 s)",
+      "payment between healthy banks completes (3.1 s)",
       "payment to BANKD is committed on-chain and waits (BANKD can't verify it without its node)",
-      "node3 restarted, its app replayed the chain from genesis and caught up (2.5 s)",
+      "node3 restarted, its app replayed the chain from genesis and caught up (2.8 s)",
       "node3's replayed state has the same app hash as node0's (deterministic replay)",
       "BANKD verifies and accepts the waiting payment (1.8 s after catch-up)",
       "dave credited once, alice debited once"
     ],
     "metrics": {
-      "catch_up_s": 3.04,
-      "payment_after_restart_s": 5.07
+      "catch_up_s": 3.31,
+      "payment_after_restart_s": 5.1
     }
   },
   {
     "name": "quorum-loss",
     "passed": true,
     "error": null,
-    "seconds": 31.3,
+    "seconds": 41.2,
     "steps": [
       "nodes 2 and 3 down: chain halted at block 5",
       "payment during halt: taken by BANKA, waits in the mempool (request took 0.0 s)",
-      "node2 back: quorum restored, chain resumes (1.3 s)",
-      "the waiting payment completes (7.3 s after resume)",
+      "node2 back: quorum restored, chain resumes (1.5 s)",
+      "the waiting payment completes (7.4 s after resume)",
       "node3 back and caught up; bob credited once"
     ],
     "metrics": {
-      "submit_during_halt_s": 0.02,
-      "resume_after_restart_s": 1.26,
-      "payment_after_restart_s": 9.09
+      "submit_during_halt_s": 0.01,
+      "resume_after_restart_s": 1.51,
+      "payment_after_restart_s": 9.37
     }
   },
   {
     "name": "receiver-offline",
     "passed": true,
     "error": null,
-    "seconds": 18.9,
+    "seconds": 18.7,
     "steps": [
       "BANKB offline: payment committed on-chain, payload waits in BANKA's outbox",
-      "BANKB back: payload delivered, verified, accepted (1.0 s)",
+      "BANKB back: payload delivered, verified, accepted (1.3 s)",
       "bob credited once"
     ],
     "metrics": {
-      "payment_after_restart_s": 2.02
+      "payment_after_restart_s": 2.04
     }
   },
   {
     "name": "sender-restart",
     "passed": true,
     "error": null,
-    "seconds": 20.2,
+    "seconds": 20.6,
     "steps": [
       "BANKB offline, then BANKA crashes with the payload still undelivered",
       "BANKB back but has no record: the payload exists only in BANKA's outbox",
-      "BANKA restarted: outbox delivered, payment accepted (1.5 s)",
+      "BANKA restarted: outbox delivered, payment accepted (2.3 s)",
       "bob credited once, alice debited once"
     ],
     "metrics": {
-      "payment_after_restart_s": 2.53
+      "payment_after_restart_s": 3.06
     }
   },
   {
     "name": "expiry",
     "passed": true,
     "error": null,
-    "seconds": 43.2,
+    "seconds": 42.9,
     "steps": [
       "BANKB offline; payment committed, expires after 20 blocks",
-      "payment expired on-chain, alice refunded (26.3 s)",
+      "payment expired on-chain, alice refunded (26.7 s)",
       "BANKB back: no payload delivered, bob not credited"
     ],
     "metrics": {
-      "expired_after_s": 26.29
+      "expired_after_s": 26.68
     }
   }
 ]

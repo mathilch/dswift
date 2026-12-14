@@ -24,6 +24,8 @@ dswift-app = "dswift.chain.abci:main"
 dswift-bank = "dswift.bank.service:main"
 dswift-faults = "dswift.tools.faults:main"
 dswift-load = "dswift.tools.load:main"
+dswift-remote = "dswift.tools.remote:main"
+dswift-wallet = "dswift.tools.wallet:main"
 
 [build-system]
 requires = ["hatchling"]

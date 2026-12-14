@@ -1,0 +1,2718 @@
+=== public rate=50 seed=1
+starting a fresh network ...
+sent 1466 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 1466,
+  "offered_per_s": 48.86,
+  "outcomes": {
+    "accepted": 1465,
+    "failed": 1
+  },
+  "throughput_per_s": 48.3,
+  "latency_commit_s": {
+    "p50": 0.908,
+    "p95": 1.511,
+    "p99": 1.62,
+    "mean": 0.906,
+    "max": 1.725
+  },
+  "latency_accept_s": {
+    "p50": 0.908,
+    "p95": 1.511,
+    "p99": 1.62,
+    "mean": 0.906,
+    "max": 1.725
+  },
+  "latency_http_s": {
+    "p50": 1.154,
+    "p95": 1.754,
+    "p99": 1.883,
+    "mean": 1.15,
+    "max": 2.013
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 63.0,
+    "p95": 76.0,
+    "p99": 81.0,
+    "mean": 61.042,
+    "max": 81.0
+  },
+  "block_interval_s": {
+    "p50": 1.313,
+    "p95": 1.414,
+    "p99": 1.443,
+    "mean": 1.313,
+    "max": 1.443
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 1,
+    "PublicPayment:OK": 1465
+  },
+  "generator_worst_lag_s": 0.041,
+  "cpu_while_sending": {
+    "app0": 0.04,
+    "app1": 0.04,
+    "app2": 0.04,
+    "app3": 0.04,
+    "app4": 0.04,
+    "bank0": 0.1,
+    "bank1": 0.09,
+    "bank2": 0.1,
+    "bank3": 0.1,
+    "node0": 0.18,
+    "node1": 0.18,
+    "node2": 0.18,
+    "node3": 0.18,
+    "node4": 0.17,
+    "generator0": 0.04,
+    "generator1": 0.04,
+    "generator2": 0.04,
+    "generator3": 0.05
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   51.2/s  out   42.0/s  commit p50  0.89  final p50  0.89  p95  1.42
+  t=   5s  in   48.2/s  out   52.2/s  commit p50  0.91  final p50  0.91  p95  1.49
+  t=  10s  in   45.4/s  out   37.4/s  commit p50  0.81  final p50  0.81  p95  1.54
+  t=  15s  in   48.0/s  out   48.8/s  commit p50  0.90  final p50  0.90  p95  1.54
+  t=  20s  in   50.6/s  out   52.4/s  commit p50  1.03  final p50  1.03  p95  1.59
+  t=  25s  in   49.8/s  out   56.6/s  commit p50  0.82  final p50  0.82  p95  1.50
+  t=  30s  in    0.0/s  out    3.6/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r50-s1.csv / .json
+=== private rate=50 seed=1
+starting a fresh network ...
+sent 1466 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 1466,
+  "offered_per_s": 48.87,
+  "outcomes": {
+    "accepted": 1466
+  },
+  "throughput_per_s": 50.57,
+  "latency_commit_s": {
+    "p50": 0.928,
+    "p95": 1.52,
+    "p99": 1.619,
+    "mean": 0.922,
+    "max": 1.72
+  },
+  "latency_accept_s": {
+    "p50": 2.255,
+    "p95": 2.845,
+    "p99": 2.969,
+    "mean": 2.242,
+    "max": 3.041
+  },
+  "latency_http_s": {
+    "p50": 0.006,
+    "p95": 0.012,
+    "p99": 0.018,
+    "mean": 0.007,
+    "max": 0.059
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 127.0,
+    "p95": 140.0,
+    "p99": 144.0,
+    "mean": 122.167,
+    "max": 144.0
+  },
+  "block_interval_s": {
+    "p50": 1.318,
+    "p95": 1.373,
+    "p99": 1.382,
+    "mean": 1.32,
+    "max": 1.382
+  },
+  "tx_results": {
+    "PaymentAck:OK": 1466,
+    "PaymentCommit:OK": 1466,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.037,
+  "cpu_while_sending": {
+    "app0": 0.06,
+    "app1": 0.06,
+    "app2": 0.06,
+    "app3": 0.06,
+    "app4": 0.05,
+    "bank0": 0.23,
+    "bank1": 0.22,
+    "bank2": 0.21,
+    "bank3": 0.23,
+    "node0": 0.17,
+    "node1": 0.17,
+    "node2": 0.16,
+    "node3": 0.17,
+    "node4": 0.15,
+    "generator0": 0.03,
+    "generator1": 0.03,
+    "generator2": 0.03,
+    "generator3": 0.04
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   51.2/s  out   26.6/s  commit p50  0.86  final p50  2.17  p95  2.78
+  t=   5s  in   48.2/s  out   51.4/s  commit p50  0.95  final p50  2.26  p95  2.80
+  t=  10s  in   45.4/s  out   47.0/s  commit p50  0.99  final p50  2.32  p95  2.81
+  t=  15s  in   48.0/s  out   51.0/s  commit p50  0.94  final p50  2.29  p95  2.91
+  t=  20s  in   50.6/s  out   37.4/s  commit p50  0.87  final p50  2.19  p95  2.90
+  t=  25s  in   49.8/s  out   52.4/s  commit p50  0.97  final p50  2.29  p95  2.80
+  t=  30s  in    0.0/s  out   27.4/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r50-s1.csv / .json
+=== public rate=50 seed=2
+starting a fresh network ...
+sent 1481 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 1481,
+  "offered_per_s": 49.38,
+  "outcomes": {
+    "accepted": 1481
+  },
+  "throughput_per_s": 49.04,
+  "latency_commit_s": {
+    "p50": 0.924,
+    "p95": 1.513,
+    "p99": 1.607,
+    "mean": 0.924,
+    "max": 1.663
+  },
+  "latency_accept_s": {
+    "p50": 0.924,
+    "p95": 1.513,
+    "p99": 1.607,
+    "mean": 0.924,
+    "max": 1.663
+  },
+  "latency_http_s": {
+    "p50": 1.157,
+    "p95": 1.75,
+    "p99": 1.862,
+    "mean": 1.157,
+    "max": 1.937
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 61.0,
+    "p95": 76.0,
+    "p99": 84.0,
+    "mean": 61.708,
+    "max": 84.0
+  },
+  "block_interval_s": {
+    "p50": 1.315,
+    "p95": 1.396,
+    "p99": 1.406,
+    "mean": 1.314,
+    "max": 1.406
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 3,
+    "PublicPayment:OK": 1481
+  },
+  "generator_worst_lag_s": 0.029,
+  "cpu_while_sending": {
+    "app0": 0.03,
+    "app1": 0.03,
+    "app2": 0.03,
+    "app3": 0.03,
+    "app4": 0.03,
+    "bank0": 0.08,
+    "bank1": 0.08,
+    "bank2": 0.07,
+    "bank3": 0.08,
+    "node0": 0.13,
+    "node1": 0.13,
+    "node2": 0.13,
+    "node3": 0.13,
+    "node4": 0.12,
+    "generator0": 0.04,
+    "generator1": 0.04,
+    "generator2": 0.04,
+    "generator3": 0.04
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   45.8/s  out   41.6/s  commit p50  0.90  final p50  0.90  p95  1.50
+  t=   5s  in   50.6/s  out   39.6/s  commit p50  0.90  final p50  0.90  p95  1.50
+  t=  10s  in   50.8/s  out   52.6/s  commit p50  0.89  final p50  0.89  p95  1.50
+  t=  15s  in   52.2/s  out   56.4/s  commit p50  0.94  final p50  0.94  p95  1.55
+  t=  20s  in   48.2/s  out   51.6/s  commit p50  1.02  final p50  1.02  p95  1.56
+  t=  25s  in   48.6/s  out   50.6/s  commit p50  0.86  final p50  0.86  p95  1.47
+  t=  30s  in    0.0/s  out    3.8/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r50-s2.csv / .json
+=== private rate=50 seed=2
+starting a fresh network ...
+sent 1481 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 1481,
+  "offered_per_s": 49.38,
+  "outcomes": {
+    "accepted": 1481
+  },
+  "throughput_per_s": 50.96,
+  "latency_commit_s": {
+    "p50": 0.928,
+    "p95": 1.536,
+    "p99": 1.609,
+    "mean": 0.933,
+    "max": 1.709
+  },
+  "latency_accept_s": {
+    "p50": 2.249,
+    "p95": 2.852,
+    "p99": 2.94,
+    "mean": 2.255,
+    "max": 3.005
+  },
+  "latency_http_s": {
+    "p50": 0.007,
+    "p95": 0.014,
+    "p99": 0.021,
+    "mean": 0.008,
+    "max": 0.058
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 132.0,
+    "p95": 143.0,
+    "p99": 144.0,
+    "mean": 118.48,
+    "max": 144.0
+  },
+  "block_interval_s": {
+    "p50": 1.323,
+    "p95": 1.382,
+    "p99": 1.394,
+    "mean": 1.321,
+    "max": 1.394
+  },
+  "tx_results": {
+    "PaymentAck:OK": 1481,
+    "PaymentCommit:OK": 1481,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.029,
+  "cpu_while_sending": {
+    "app0": 0.07,
+    "app1": 0.07,
+    "app2": 0.07,
+    "app3": 0.07,
+    "app4": 0.06,
+    "bank0": 0.26,
+    "bank1": 0.25,
+    "bank2": 0.24,
+    "bank3": 0.25,
+    "node0": 0.19,
+    "node1": 0.19,
+    "node2": 0.19,
+    "node3": 0.19,
+    "node4": 0.17,
+    "generator0": 0.04,
+    "generator1": 0.04,
+    "generator2": 0.04,
+    "generator3": 0.04
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   45.8/s  out   21.2/s  commit p50  0.89  final p50  2.21  p95  2.87
+  t=   5s  in   50.6/s  out   53.8/s  commit p50  1.02  final p50  2.38  p95  2.94
+  t=  10s  in   50.8/s  out   53.0/s  commit p50  0.89  final p50  2.19  p95  2.77
+  t=  15s  in   52.2/s  out   53.6/s  commit p50  0.92  final p50  2.26  p95  2.84
+  t=  20s  in   48.2/s  out   40.2/s  commit p50  0.88  final p50  2.19  p95  2.82
+  t=  25s  in   48.6/s  out   52.8/s  commit p50  0.93  final p50  2.25  p95  2.80
+  t=  30s  in    0.0/s  out   21.6/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r50-s2.csv / .json
+=== public rate=50 seed=3
+starting a fresh network ...
+sent 1453 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 1453,
+  "offered_per_s": 48.44,
+  "outcomes": {
+    "accepted": 1453
+  },
+  "throughput_per_s": 49.29,
+  "latency_commit_s": {
+    "p50": 0.935,
+    "p95": 1.549,
+    "p99": 1.654,
+    "mean": 0.933,
+    "max": 1.695
+  },
+  "latency_accept_s": {
+    "p50": 0.935,
+    "p95": 1.549,
+    "p99": 1.654,
+    "mean": 0.933,
+    "max": 1.695
+  },
+  "latency_http_s": {
+    "p50": 1.163,
+    "p95": 1.81,
+    "p99": 1.945,
+    "mean": 1.173,
+    "max": 2.064
+  },
+  "blocks": 23,
+  "txs_per_block": {
+    "p50": 65.0,
+    "p95": 79.0,
+    "p99": 82.0,
+    "mean": 63.174,
+    "max": 82.0
+  },
+  "block_interval_s": {
+    "p50": 1.329,
+    "p95": 1.413,
+    "p99": 1.414,
+    "mean": 1.337,
+    "max": 1.414
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 3,
+    "PublicPayment:OK": 1453
+  },
+  "generator_worst_lag_s": 0.031,
+  "cpu_while_sending": {
+    "app0": 0.04,
+    "app1": 0.04,
+    "app2": 0.04,
+    "app3": 0.04,
+    "app4": 0.04,
+    "bank0": 0.09,
+    "bank1": 0.1,
+    "bank2": 0.1,
+    "bank3": 0.1,
+    "node0": 0.18,
+    "node1": 0.18,
+    "node2": 0.19,
+    "node3": 0.18,
+    "node4": 0.17,
+    "generator0": 0.04,
+    "generator1": 0.04,
+    "generator2": 0.04,
+    "generator3": 0.05
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   43.2/s  out   28.4/s  commit p50  0.92  final p50  0.92  p95  1.63
+  t=   5s  in   46.2/s  out   52.8/s  commit p50  1.06  final p50  1.06  p95  1.54
+  t=  10s  in   50.6/s  out   50.4/s  commit p50  0.98  final p50  0.98  p95  1.54
+  t=  15s  in   50.4/s  out   52.6/s  commit p50  0.88  final p50  0.88  p95  1.52
+  t=  20s  in   51.6/s  out   42.4/s  commit p50  0.85  final p50  0.85  p95  1.50
+  t=  25s  in   48.6/s  out   51.2/s  commit p50  0.87  final p50  0.87  p95  1.56
+  t=  30s  in    0.0/s  out   12.8/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r50-s3.csv / .json
+=== private rate=50 seed=3
+starting a fresh network ...
+sent 1453 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 1453,
+  "offered_per_s": 48.44,
+  "outcomes": {
+    "accepted": 1453
+  },
+  "throughput_per_s": 47.05,
+  "latency_commit_s": {
+    "p50": 0.978,
+    "p95": 1.571,
+    "p99": 1.688,
+    "mean": 0.965,
+    "max": 1.793
+  },
+  "latency_accept_s": {
+    "p50": 2.315,
+    "p95": 2.931,
+    "p99": 3.031,
+    "mean": 2.308,
+    "max": 3.132
+  },
+  "latency_http_s": {
+    "p50": 0.006,
+    "p95": 0.015,
+    "p99": 0.12,
+    "mean": 0.009,
+    "max": 0.294
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 126.0,
+    "p95": 147.0,
+    "p99": 150.0,
+    "mean": 116.24,
+    "max": 150.0
+  },
+  "block_interval_s": {
+    "p50": 1.331,
+    "p95": 1.416,
+    "p99": 1.545,
+    "mean": 1.34,
+    "max": 1.545
+  },
+  "tx_results": {
+    "PaymentAck:OK": 1453,
+    "PaymentCommit:OK": 1453,
+    "PostAuditRoot:OK": 1
+  },
+  "generator_worst_lag_s": 0.032,
+  "cpu_while_sending": {
+    "app0": 0.07,
+    "app1": 0.07,
+    "app2": 0.07,
+    "app3": 0.07,
+    "app4": 0.06,
+    "bank0": 0.24,
+    "bank1": 0.23,
+    "bank2": 0.24,
+    "bank3": 0.23,
+    "node0": 0.18,
+    "node1": 0.18,
+    "node2": 0.18,
+    "node3": 0.18,
+    "node4": 0.16,
+    "generator0": 0.04,
+    "generator1": 0.04,
+    "generator2": 0.04,
+    "generator3": 0.04
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   43.2/s  out   22.8/s  commit p50  1.05  final p50  2.38  p95  2.99
+  t=   5s  in   46.2/s  out   50.8/s  commit p50  0.97  final p50  2.31  p95  2.97
+  t=  10s  in   50.6/s  out   51.4/s  commit p50  0.90  final p50  2.20  p95  2.90
+  t=  15s  in   50.4/s  out   39.2/s  commit p50  0.96  final p50  2.33  p95  2.88
+  t=  20s  in   51.6/s  out   55.2/s  commit p50  0.98  final p50  2.34  p95  2.85
+  t=  25s  in   48.6/s  out   53.2/s  commit p50  1.08  final p50  2.41  p95  2.92
+  t=  30s  in    0.0/s  out   18.0/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r50-s3.csv / .json
+=== public rate=75 seed=1
+starting a fresh network ...
+sent 2195 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2195,
+  "offered_per_s": 73.26,
+  "outcomes": {
+    "accepted": 2195
+  },
+  "throughput_per_s": 72.96,
+  "latency_commit_s": {
+    "p50": 0.931,
+    "p95": 1.516,
+    "p99": 1.604,
+    "mean": 0.931,
+    "max": 1.687
+  },
+  "latency_accept_s": {
+    "p50": 0.931,
+    "p95": 1.516,
+    "p99": 1.604,
+    "mean": 0.931,
+    "max": 1.687
+  },
+  "latency_http_s": {
+    "p50": 1.193,
+    "p95": 1.787,
+    "p99": 1.881,
+    "mean": 1.194,
+    "max": 1.955
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 92.0,
+    "p95": 112.0,
+    "p99": 114.0,
+    "mean": 91.458,
+    "max": 114.0
+  },
+  "block_interval_s": {
+    "p50": 1.311,
+    "p95": 1.354,
+    "p99": 1.367,
+    "mean": 1.307,
+    "max": 1.367
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 1,
+    "PublicPayment:OK": 2195
+  },
+  "generator_worst_lag_s": 0.065,
+  "cpu_while_sending": {
+    "app0": 0.06,
+    "app1": 0.06,
+    "app2": 0.06,
+    "app3": 0.06,
+    "app4": 0.06,
+    "bank0": 0.13,
+    "bank1": 0.12,
+    "bank2": 0.13,
+    "bank3": 0.13,
+    "node0": 0.18,
+    "node1": 0.18,
+    "node2": 0.18,
+    "node3": 0.18,
+    "node4": 0.16,
+    "generator0": 0.07,
+    "generator1": 0.07,
+    "generator2": 0.07,
+    "generator3": 0.09
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   77.6/s  out   64.0/s  commit p50  0.99  final p50  0.99  p95  1.54
+  t=   5s  in   67.2/s  out   73.2/s  commit p50  0.89  final p50  0.89  p95  1.50
+  t=  10s  in   73.2/s  out   75.0/s  commit p50  0.85  final p50  0.85  p95  1.49
+  t=  15s  in   76.4/s  out   56.0/s  commit p50  1.00  final p50  1.00  p95  1.55
+  t=  20s  in   75.0/s  out   83.0/s  commit p50  0.88  final p50  0.88  p95  1.45
+  t=  25s  in   69.6/s  out   72.6/s  commit p50  0.97  final p50  0.97  p95  1.56
+  t=  30s  in    0.0/s  out   15.2/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r75-s1.csv / .json
+=== private rate=75 seed=1
+starting a fresh network ...
+sent 2195 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2195,
+  "offered_per_s": 73.26,
+  "outcomes": {
+    "accepted": 2195
+  },
+  "throughput_per_s": 71.83,
+  "latency_commit_s": {
+    "p50": 0.916,
+    "p95": 1.563,
+    "p99": 1.673,
+    "mean": 0.94,
+    "max": 2.081
+  },
+  "latency_accept_s": {
+    "p50": 2.269,
+    "p95": 3.002,
+    "p99": 3.962,
+    "mean": 2.322,
+    "max": 4.487
+  },
+  "latency_http_s": {
+    "p50": 0.008,
+    "p95": 0.017,
+    "p99": 0.031,
+    "mean": 0.009,
+    "max": 0.073
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 189.0,
+    "p95": 234.0,
+    "p99": 240.0,
+    "mean": 175.6,
+    "max": 240.0
+  },
+  "block_interval_s": {
+    "p50": 1.342,
+    "p95": 1.399,
+    "p99": 1.472,
+    "mean": 1.335,
+    "max": 1.472
+  },
+  "tx_results": {
+    "PaymentAck:OK": 2195,
+    "PaymentCommit:OK": 2195,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.051,
+  "cpu_while_sending": {
+    "app0": 0.11,
+    "app1": 0.11,
+    "app2": 0.11,
+    "app3": 0.11,
+    "app4": 0.1,
+    "bank0": 0.38,
+    "bank1": 0.39,
+    "bank2": 0.35,
+    "bank3": 0.39,
+    "node0": 0.22,
+    "node1": 0.22,
+    "node2": 0.21,
+    "node3": 0.21,
+    "node4": 0.18,
+    "generator0": 0.06,
+    "generator1": 0.06,
+    "generator2": 0.06,
+    "generator3": 0.06
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   77.6/s  out   50.4/s  commit p50  0.89  final p50  2.38  p95  4.00
+  t=   5s  in   67.2/s  out   59.0/s  commit p50  1.00  final p50  2.36  p95  2.98
+  t=  10s  in   73.2/s  out   75.0/s  commit p50  0.89  final p50  2.18  p95  2.78
+  t=  15s  in   76.4/s  out   77.6/s  commit p50  0.92  final p50  2.25  p95  2.87
+  t=  20s  in   75.0/s  out   84.6/s  commit p50  0.89  final p50  2.23  p95  2.91
+  t=  25s  in   69.6/s  out   56.2/s  commit p50  0.93  final p50  2.23  p95  2.88
+  t=  30s  in    0.0/s  out   36.2/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r75-s1.csv / .json
+=== public rate=75 seed=2
+starting a fresh network ...
+sent 2217 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2217,
+  "offered_per_s": 73.91,
+  "outcomes": {
+    "accepted": 2217
+  },
+  "throughput_per_s": 73.88,
+  "latency_commit_s": {
+    "p50": 0.91,
+    "p95": 1.521,
+    "p99": 1.599,
+    "mean": 0.917,
+    "max": 1.701
+  },
+  "latency_accept_s": {
+    "p50": 0.91,
+    "p95": 1.521,
+    "p99": 1.599,
+    "mean": 0.917,
+    "max": 1.701
+  },
+  "latency_http_s": {
+    "p50": 1.167,
+    "p95": 1.772,
+    "p99": 1.884,
+    "mean": 1.17,
+    "max": 2.044
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 96.0,
+    "p95": 107.0,
+    "p99": 112.0,
+    "mean": 92.375,
+    "max": 112.0
+  },
+  "block_interval_s": {
+    "p50": 1.288,
+    "p95": 1.367,
+    "p99": 1.456,
+    "mean": 1.307,
+    "max": 1.456
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 2,
+    "PublicPayment:OK": 2217
+  },
+  "generator_worst_lag_s": 0.046,
+  "cpu_while_sending": {
+    "app0": 0.06,
+    "app1": 0.06,
+    "app2": 0.06,
+    "app3": 0.06,
+    "app4": 0.06,
+    "bank0": 0.14,
+    "bank1": 0.13,
+    "bank2": 0.12,
+    "bank3": 0.13,
+    "node0": 0.19,
+    "node1": 0.19,
+    "node2": 0.19,
+    "node3": 0.19,
+    "node4": 0.18,
+    "generator0": 0.08,
+    "generator1": 0.07,
+    "generator2": 0.07,
+    "generator3": 0.08
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   73.0/s  out   65.8/s  commit p50  0.94  final p50  0.94  p95  1.52
+  t=   5s  in   74.2/s  out   57.2/s  commit p50  0.93  final p50  0.93  p95  1.57
+  t=  10s  in   77.4/s  out   84.0/s  commit p50  0.91  final p50  0.91  p95  1.55
+  t=  15s  in   71.6/s  out   79.0/s  commit p50  0.93  final p50  0.93  p95  1.50
+  t=  20s  in   76.8/s  out   77.8/s  commit p50  0.88  final p50  0.88  p95  1.47
+  t=  25s  in   70.4/s  out   72.0/s  commit p50  0.89  final p50  0.89  p95  1.49
+  t=  30s  in    0.0/s  out    7.6/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r75-s2.csv / .json
+=== private rate=75 seed=2
+starting a fresh network ...
+sent 2217 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2217,
+  "offered_per_s": 73.92,
+  "outcomes": {
+    "accepted": 2217
+  },
+  "throughput_per_s": 73.06,
+  "latency_commit_s": {
+    "p50": 0.915,
+    "p95": 1.52,
+    "p99": 1.62,
+    "mean": 0.922,
+    "max": 1.698
+  },
+  "latency_accept_s": {
+    "p50": 2.231,
+    "p95": 2.851,
+    "p99": 2.97,
+    "mean": 2.24,
+    "max": 4.072
+  },
+  "latency_http_s": {
+    "p50": 0.007,
+    "p95": 0.017,
+    "p99": 0.03,
+    "mean": 0.009,
+    "max": 0.071
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 194.0,
+    "p95": 208.0,
+    "p99": 210.0,
+    "mean": 177.36,
+    "max": 210.0
+  },
+  "block_interval_s": {
+    "p50": 1.314,
+    "p95": 1.406,
+    "p99": 1.46,
+    "mean": 1.318,
+    "max": 1.46
+  },
+  "tx_results": {
+    "PaymentAck:OK": 2217,
+    "PaymentCommit:OK": 2217,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.037,
+  "cpu_while_sending": {
+    "app0": 0.11,
+    "app1": 0.11,
+    "app2": 0.11,
+    "app3": 0.11,
+    "app4": 0.1,
+    "bank0": 0.4,
+    "bank1": 0.37,
+    "bank2": 0.35,
+    "bank3": 0.38,
+    "node0": 0.22,
+    "node1": 0.21,
+    "node2": 0.21,
+    "node3": 0.22,
+    "node4": 0.18,
+    "generator0": 0.06,
+    "generator1": 0.06,
+    "generator2": 0.05,
+    "generator3": 0.06
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   73.0/s  out   48.2/s  commit p50  0.86  final p50  2.19  p95  2.85
+  t=   5s  in   74.2/s  out   57.4/s  commit p50  0.89  final p50  2.20  p95  2.82
+  t=  10s  in   77.4/s  out   83.6/s  commit p50  0.92  final p50  2.20  p95  2.81
+  t=  15s  in   71.6/s  out   76.2/s  commit p50  0.92  final p50  2.25  p95  2.84
+  t=  20s  in   76.8/s  out   77.4/s  commit p50  0.95  final p50  2.27  p95  2.88
+  t=  25s  in   70.4/s  out   60.4/s  commit p50  0.94  final p50  2.26  p95  2.95
+  t=  30s  in    0.0/s  out   40.2/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r75-s2.csv / .json
+=== public rate=75 seed=3
+starting a fresh network ...
+sent 2167 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2167,
+  "offered_per_s": 72.27,
+  "outcomes": {
+    "accepted": 2167
+  },
+  "throughput_per_s": 71.23,
+  "latency_commit_s": {
+    "p50": 0.935,
+    "p95": 1.522,
+    "p99": 1.632,
+    "mean": 0.93,
+    "max": 1.695
+  },
+  "latency_accept_s": {
+    "p50": 0.935,
+    "p95": 1.522,
+    "p99": 1.632,
+    "mean": 0.93,
+    "max": 1.695
+  },
+  "latency_http_s": {
+    "p50": 1.191,
+    "p95": 1.78,
+    "p99": 1.891,
+    "mean": 1.19,
+    "max": 1.988
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 93.0,
+    "p95": 108.0,
+    "p99": 110.0,
+    "mean": 90.292,
+    "max": 110.0
+  },
+  "block_interval_s": {
+    "p50": 1.315,
+    "p95": 1.403,
+    "p99": 1.439,
+    "mean": 1.321,
+    "max": 1.439
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 1,
+    "PublicPayment:OK": 2167
+  },
+  "generator_worst_lag_s": 0.035,
+  "cpu_while_sending": {
+    "app0": 0.06,
+    "app1": 0.06,
+    "app2": 0.05,
+    "app3": 0.06,
+    "app4": 0.05,
+    "bank0": 0.13,
+    "bank1": 0.13,
+    "bank2": 0.14,
+    "bank3": 0.14,
+    "node0": 0.21,
+    "node1": 0.21,
+    "node2": 0.21,
+    "node3": 0.21,
+    "node4": 0.19,
+    "generator0": 0.08,
+    "generator1": 0.07,
+    "generator2": 0.08,
+    "generator3": 0.08
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   69.0/s  out   58.8/s  commit p50  0.96  final p50  0.96  p95  1.47
+  t=   5s  in   71.0/s  out   74.6/s  commit p50  0.92  final p50  0.92  p95  1.51
+  t=  10s  in   76.4/s  out   59.2/s  commit p50  0.88  final p50  0.88  p95  1.55
+  t=  15s  in   74.4/s  out   80.2/s  commit p50  0.92  final p50  0.92  p95  1.51
+  t=  20s  in   69.8/s  out   76.6/s  commit p50  0.99  final p50  0.99  p95  1.58
+  t=  25s  in   72.8/s  out   72.4/s  commit p50  0.94  final p50  0.94  p95  1.50
+  t=  30s  in    0.0/s  out   11.6/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r75-s3.csv / .json
+=== private rate=75 seed=3
+starting a fresh network ...
+sent 2167 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2167,
+  "offered_per_s": 72.27,
+  "outcomes": {
+    "accepted": 2167
+  },
+  "throughput_per_s": 71.42,
+  "latency_commit_s": {
+    "p50": 0.975,
+    "p95": 1.549,
+    "p99": 1.639,
+    "mean": 0.954,
+    "max": 1.779
+  },
+  "latency_accept_s": {
+    "p50": 2.278,
+    "p95": 2.877,
+    "p99": 2.986,
+    "mean": 2.273,
+    "max": 3.147
+  },
+  "latency_http_s": {
+    "p50": 0.007,
+    "p95": 0.016,
+    "p99": 0.026,
+    "mean": 0.008,
+    "max": 0.065
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 186.0,
+    "p95": 205.0,
+    "p99": 220.0,
+    "mean": 173.36,
+    "max": 220.0
+  },
+  "block_interval_s": {
+    "p50": 1.314,
+    "p95": 1.417,
+    "p99": 1.471,
+    "mean": 1.32,
+    "max": 1.471
+  },
+  "tx_results": {
+    "PaymentAck:OK": 2167,
+    "PaymentCommit:OK": 2167,
+    "PostAuditRoot:OK": 1
+  },
+  "generator_worst_lag_s": 0.048,
+  "cpu_while_sending": {
+    "app0": 0.1,
+    "app1": 0.1,
+    "app2": 0.1,
+    "app3": 0.1,
+    "app4": 0.09,
+    "bank0": 0.36,
+    "bank1": 0.33,
+    "bank2": 0.36,
+    "bank3": 0.34,
+    "node0": 0.21,
+    "node1": 0.2,
+    "node2": 0.2,
+    "node3": 0.2,
+    "node4": 0.17,
+    "generator0": 0.05,
+    "generator1": 0.05,
+    "generator2": 0.06,
+    "generator3": 0.05
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   69.0/s  out   40.6/s  commit p50  1.01  final p50  2.33  p95  2.91
+  t=   5s  in   71.0/s  out   55.4/s  commit p50  0.95  final p50  2.27  p95  2.95
+  t=  10s  in   76.4/s  out   79.2/s  commit p50  1.00  final p50  2.34  p95  2.91
+  t=  15s  in   74.4/s  out   84.4/s  commit p50  0.94  final p50  2.26  p95  2.85
+  t=  20s  in   69.8/s  out   72.0/s  commit p50  0.94  final p50  2.22  p95  2.74
+  t=  25s  in   72.8/s  out   72.8/s  commit p50  0.96  final p50  2.26  p95  2.83
+  t=  30s  in    0.0/s  out   29.0/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r75-s3.csv / .json
+=== public rate=100 seed=1
+starting a fresh network ...
+sent 2950 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2950,
+  "offered_per_s": 98.35,
+  "outcomes": {
+    "accepted": 2950
+  },
+  "throughput_per_s": 97.04,
+  "latency_commit_s": {
+    "p50": 0.91,
+    "p95": 1.519,
+    "p99": 1.625,
+    "mean": 0.912,
+    "max": 1.698
+  },
+  "latency_accept_s": {
+    "p50": 0.91,
+    "p95": 1.519,
+    "p99": 1.625,
+    "mean": 0.912,
+    "max": 1.698
+  },
+  "latency_http_s": {
+    "p50": 1.213,
+    "p95": 1.816,
+    "p99": 1.977,
+    "mean": 1.218,
+    "max": 2.053
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 129.0,
+    "p95": 146.0,
+    "p99": 157.0,
+    "mean": 122.917,
+    "max": 157.0
+  },
+  "block_interval_s": {
+    "p50": 1.316,
+    "p95": 1.377,
+    "p99": 1.451,
+    "mean": 1.319,
+    "max": 1.451
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 2,
+    "PublicPayment:OK": 2950
+  },
+  "generator_worst_lag_s": 0.081,
+  "cpu_while_sending": {
+    "app0": 0.08,
+    "app1": 0.08,
+    "app2": 0.07,
+    "app3": 0.08,
+    "app4": 0.07,
+    "bank0": 0.17,
+    "bank1": 0.16,
+    "bank2": 0.16,
+    "bank3": 0.17,
+    "node0": 0.21,
+    "node1": 0.21,
+    "node2": 0.21,
+    "node3": 0.21,
+    "node4": 0.19,
+    "generator0": 0.11,
+    "generator1": 0.12,
+    "generator2": 0.12,
+    "generator3": 0.14
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   99.4/s  out   71.6/s  commit p50  0.92  final p50  0.92  p95  1.50
+  t=   5s  in   93.4/s  out   96.4/s  commit p50  0.88  final p50  0.88  p95  1.51
+  t=  10s  in  101.6/s  out  105.0/s  commit p50  1.01  final p50  1.01  p95  1.53
+  t=  15s  in   98.8/s  out  107.0/s  commit p50  0.94  final p50  0.94  p95  1.53
+  t=  20s  in   95.8/s  out  103.6/s  commit p50  0.90  final p50  0.90  p95  1.59
+  t=  25s  in  101.0/s  out   77.6/s  commit p50  0.82  final p50  0.82  p95  1.49
+  t=  30s  in    0.0/s  out   28.8/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r100-s1.csv / .json
+=== private rate=100 seed=1
+starting a fresh network ...
+sent 2950 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2950,
+  "offered_per_s": 98.35,
+  "outcomes": {
+    "accepted": 2950
+  },
+  "throughput_per_s": 93.86,
+  "latency_commit_s": {
+    "p50": 0.997,
+    "p95": 1.688,
+    "p99": 1.985,
+    "mean": 1.011,
+    "max": 2.135
+  },
+  "latency_accept_s": {
+    "p50": 2.522,
+    "p95": 4.146,
+    "p99": 4.525,
+    "mean": 2.669,
+    "max": 4.782
+  },
+  "latency_http_s": {
+    "p50": 0.008,
+    "p95": 0.027,
+    "p99": 0.042,
+    "mean": 0.011,
+    "max": 0.08
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 254.0,
+    "p95": 362.0,
+    "p99": 392.0,
+    "mean": 235.96,
+    "max": 392.0
+  },
+  "block_interval_s": {
+    "p50": 1.308,
+    "p95": 1.378,
+    "p99": 1.417,
+    "mean": 1.308,
+    "max": 1.417
+  },
+  "tx_results": {
+    "PaymentAck:OK": 2950,
+    "PaymentCommit:OK": 2950,
+    "PostAuditRoot:OK": 1
+  },
+  "generator_worst_lag_s": 0.043,
+  "cpu_while_sending": {
+    "app0": 0.15,
+    "app1": 0.15,
+    "app2": 0.14,
+    "app3": 0.14,
+    "app4": 0.13,
+    "bank0": 0.49,
+    "bank1": 0.5,
+    "bank2": 0.5,
+    "bank3": 0.52,
+    "node0": 0.21,
+    "node1": 0.22,
+    "node2": 0.22,
+    "node3": 0.22,
+    "node4": 0.17,
+    "generator0": 0.07,
+    "generator1": 0.07,
+    "generator2": 0.07,
+    "generator3": 0.07
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   99.4/s  out   50.8/s  commit p50  1.02  final p50  2.79  p95  4.24
+  t=   5s  in   93.4/s  out  103.2/s  commit p50  1.07  final p50  2.49  p95  4.14
+  t=  10s  in  101.6/s  out  104.8/s  commit p50  0.87  final p50  2.38  p95  3.70
+  t=  15s  in   98.8/s  out   54.6/s  commit p50  1.03  final p50  2.99  p95  4.46
+  t=  20s  in   95.8/s  out  124.2/s  commit p50  1.00  final p50  2.39  p95  3.72
+  t=  25s  in  101.0/s  out   99.8/s  commit p50  0.97  final p50  2.40  p95  3.66
+  t=  30s  in    0.0/s  out   52.6/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r100-s1.csv / .json
+=== public rate=100 seed=2
+starting a fresh network ...
+sent 2998 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2998,
+  "offered_per_s": 99.93,
+  "outcomes": {
+    "accepted": 2997,
+    "failed": 1
+  },
+  "throughput_per_s": 99.39,
+  "latency_commit_s": {
+    "p50": 0.906,
+    "p95": 1.513,
+    "p99": 1.611,
+    "mean": 0.915,
+    "max": 1.727
+  },
+  "latency_accept_s": {
+    "p50": 0.906,
+    "p95": 1.513,
+    "p99": 1.611,
+    "mean": 0.915,
+    "max": 1.727
+  },
+  "latency_http_s": {
+    "p50": 1.178,
+    "p95": 1.782,
+    "p99": 1.912,
+    "mean": 1.187,
+    "max": 2.051
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 129.0,
+    "p95": 150.0,
+    "p99": 158.0,
+    "mean": 124.875,
+    "max": 158.0
+  },
+  "block_interval_s": {
+    "p50": 1.315,
+    "p95": 1.364,
+    "p99": 1.442,
+    "mean": 1.311,
+    "max": 1.442
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 3,
+    "PublicPayment:OK": 2997
+  },
+  "generator_worst_lag_s": 0.059,
+  "cpu_while_sending": {
+    "app0": 0.07,
+    "app1": 0.07,
+    "app2": 0.07,
+    "app3": 0.07,
+    "app4": 0.07,
+    "bank0": 0.16,
+    "bank1": 0.16,
+    "bank2": 0.15,
+    "bank3": 0.16,
+    "node0": 0.2,
+    "node1": 0.2,
+    "node2": 0.2,
+    "node3": 0.2,
+    "node4": 0.18,
+    "generator0": 0.13,
+    "generator1": 0.12,
+    "generator2": 0.11,
+    "generator3": 0.11
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   96.4/s  out   89.4/s  commit p50  0.82  final p50  0.82  p95  1.50
+  t=   5s  in  103.0/s  out   82.6/s  commit p50  0.88  final p50  0.88  p95  1.50
+  t=  10s  in   96.8/s  out  103.4/s  commit p50  0.94  final p50  0.94  p95  1.51
+  t=  15s  in  102.2/s  out  105.2/s  commit p50  0.96  final p50  0.96  p95  1.52
+  t=  20s  in   95.2/s  out   98.4/s  commit p50  1.02  final p50  1.02  p95  1.59
+  t=  25s  in  106.0/s  out  113.6/s  commit p50  0.83  final p50  0.83  p95  1.46
+  t=  30s  in    0.0/s  out    6.8/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r100-s2.csv / .json
+=== private rate=100 seed=2
+starting a fresh network ...
+sent 2998 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2998,
+  "offered_per_s": 100.0,
+  "outcomes": {
+    "accepted": 2998
+  },
+  "throughput_per_s": 97.98,
+  "latency_commit_s": {
+    "p50": 1.015,
+    "p95": 1.668,
+    "p99": 1.93,
+    "mean": 1.012,
+    "max": 2.151
+  },
+  "latency_accept_s": {
+    "p50": 2.522,
+    "p95": 4.023,
+    "p99": 4.357,
+    "mean": 2.636,
+    "max": 4.777
+  },
+  "latency_http_s": {
+    "p50": 0.007,
+    "p95": 0.022,
+    "p99": 0.035,
+    "mean": 0.009,
+    "max": 0.088
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 254.0,
+    "p95": 338.0,
+    "p99": 366.0,
+    "mean": 239.84,
+    "max": 366.0
+  },
+  "block_interval_s": {
+    "p50": 1.324,
+    "p95": 1.412,
+    "p99": 1.42,
+    "mean": 1.331,
+    "max": 1.42
+  },
+  "tx_results": {
+    "PaymentAck:OK": 2998,
+    "PaymentCommit:OK": 2998,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.036,
+  "cpu_while_sending": {
+    "app0": 0.14,
+    "app1": 0.14,
+    "app2": 0.14,
+    "app3": 0.14,
+    "app4": 0.12,
+    "bank0": 0.5,
+    "bank1": 0.5,
+    "bank2": 0.46,
+    "bank3": 0.49,
+    "node0": 0.21,
+    "node1": 0.21,
+    "node2": 0.21,
+    "node3": 0.21,
+    "node4": 0.16,
+    "generator0": 0.07,
+    "generator1": 0.06,
+    "generator2": 0.06,
+    "generator3": 0.07
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   96.4/s  out   42.0/s  commit p50  0.90  final p50  2.32  p95  3.88
+  t=   5s  in  103.0/s  out  102.8/s  commit p50  1.00  final p50  2.58  p95  4.13
+  t=  10s  in   96.8/s  out   98.6/s  commit p50  1.07  final p50  2.57  p95  3.94
+  t=  15s  in  102.2/s  out  117.2/s  commit p50  0.96  final p50  2.54  p95  3.96
+  t=  20s  in   95.2/s  out   78.8/s  commit p50  1.00  final p50  2.52  p95  3.98
+  t=  25s  in  106.0/s  out   98.2/s  commit p50  1.14  final p50  2.64  p95  4.19
+  t=  30s  in    0.0/s  out   62.0/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r100-s2.csv / .json
+=== public rate=100 seed=3
+starting a fresh network ...
+sent 2892 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2892,
+  "offered_per_s": 96.42,
+  "outcomes": {
+    "accepted": 2892
+  },
+  "throughput_per_s": 95.94,
+  "latency_commit_s": {
+    "p50": 0.933,
+    "p95": 1.519,
+    "p99": 1.626,
+    "mean": 0.927,
+    "max": 1.755
+  },
+  "latency_accept_s": {
+    "p50": 0.933,
+    "p95": 1.519,
+    "p99": 1.626,
+    "mean": 0.927,
+    "max": 1.755
+  },
+  "latency_http_s": {
+    "p50": 1.196,
+    "p95": 1.789,
+    "p99": 1.887,
+    "mean": 1.192,
+    "max": 2.048
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 125.0,
+    "p95": 138.0,
+    "p99": 145.0,
+    "mean": 120.5,
+    "max": 145.0
+  },
+  "block_interval_s": {
+    "p50": 1.308,
+    "p95": 1.403,
+    "p99": 1.447,
+    "mean": 1.31,
+    "max": 1.447
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 1,
+    "PublicPayment:OK": 2892
+  },
+  "generator_worst_lag_s": 0.065,
+  "cpu_while_sending": {
+    "app0": 0.06,
+    "app1": 0.06,
+    "app2": 0.06,
+    "app3": 0.06,
+    "app4": 0.06,
+    "bank0": 0.14,
+    "bank1": 0.13,
+    "bank2": 0.13,
+    "bank3": 0.14,
+    "node0": 0.17,
+    "node1": 0.17,
+    "node2": 0.17,
+    "node3": 0.17,
+    "node4": 0.16,
+    "generator0": 0.1,
+    "generator1": 0.09,
+    "generator2": 0.09,
+    "generator3": 0.1
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   89.4/s  out   79.0/s  commit p50  1.01  final p50  1.01  p95  1.53
+  t=   5s  in  101.0/s  out  105.8/s  commit p50  0.90  final p50  0.90  p95  1.59
+  t=  10s  in  100.2/s  out   79.6/s  commit p50  0.91  final p50  0.91  p95  1.51
+  t=  15s  in   91.8/s  out   96.6/s  commit p50  0.90  final p50  0.90  p95  1.42
+  t=  20s  in   96.6/s  out   98.8/s  commit p50  0.94  final p50  0.94  p95  1.51
+  t=  25s  in   99.4/s  out  100.2/s  commit p50  0.98  final p50  0.98  p95  1.52
+  t=  30s  in    0.0/s  out   18.4/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r100-s3.csv / .json
+=== private rate=100 seed=3
+starting a fresh network ...
+sent 2892 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 2892,
+  "offered_per_s": 96.41,
+  "outcomes": {
+    "accepted": 2892
+  },
+  "throughput_per_s": 95.3,
+  "latency_commit_s": {
+    "p50": 0.953,
+    "p95": 1.616,
+    "p99": 1.881,
+    "mean": 0.966,
+    "max": 2.041
+  },
+  "latency_accept_s": {
+    "p50": 2.413,
+    "p95": 3.929,
+    "p99": 4.241,
+    "mean": 2.512,
+    "max": 4.636
+  },
+  "latency_http_s": {
+    "p50": 0.006,
+    "p95": 0.021,
+    "p99": 0.033,
+    "mean": 0.008,
+    "max": 0.067
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 235.0,
+    "p95": 345.0,
+    "p99": 348.0,
+    "mean": 231.36,
+    "max": 348.0
+  },
+  "block_interval_s": {
+    "p50": 1.322,
+    "p95": 1.365,
+    "p99": 1.384,
+    "mean": 1.316,
+    "max": 1.384
+  },
+  "tx_results": {
+    "PaymentAck:OK": 2892,
+    "PaymentCommit:OK": 2892,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.05,
+  "cpu_while_sending": {
+    "app0": 0.12,
+    "app1": 0.12,
+    "app2": 0.13,
+    "app3": 0.13,
+    "app4": 0.11,
+    "bank0": 0.45,
+    "bank1": 0.46,
+    "bank2": 0.47,
+    "bank3": 0.47,
+    "node0": 0.19,
+    "node1": 0.19,
+    "node2": 0.19,
+    "node3": 0.19,
+    "node4": 0.15,
+    "generator0": 0.06,
+    "generator1": 0.06,
+    "generator2": 0.06,
+    "generator3": 0.06
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in   89.4/s  out   39.2/s  commit p50  0.84  final p50  2.14  p95  3.05
+  t=   5s  in  101.0/s  out   95.8/s  commit p50  0.96  final p50  2.42  p95  3.95
+  t=  10s  in  100.6/s  out  109.2/s  commit p50  0.95  final p50  2.47  p95  3.85
+  t=  15s  in   91.4/s  out   84.8/s  commit p50  1.05  final p50  2.56  p95  4.11
+  t=  20s  in   96.8/s  out  115.8/s  commit p50  0.97  final p50  2.40  p95  3.22
+  t=  25s  in   99.2/s  out   67.4/s  commit p50  0.97  final p50  2.58  p95  4.08
+  t=  30s  in    0.0/s  out   66.2/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r100-s3.csv / .json
+=== public rate=125 seed=1
+starting a fresh network ...
+sent 3708 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 3708,
+  "offered_per_s": 123.68,
+  "outcomes": {
+    "accepted": 3708
+  },
+  "throughput_per_s": 123.01,
+  "latency_commit_s": {
+    "p50": 0.912,
+    "p95": 1.52,
+    "p99": 1.613,
+    "mean": 0.916,
+    "max": 1.731
+  },
+  "latency_accept_s": {
+    "p50": 0.912,
+    "p95": 1.52,
+    "p99": 1.613,
+    "mean": 0.916,
+    "max": 1.731
+  },
+  "latency_http_s": {
+    "p50": 1.174,
+    "p95": 1.762,
+    "p99": 1.869,
+    "mean": 1.179,
+    "max": 2.021
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 160.0,
+    "p95": 180.0,
+    "p99": 191.0,
+    "mean": 154.5,
+    "max": 191.0
+  },
+  "block_interval_s": {
+    "p50": 1.311,
+    "p95": 1.382,
+    "p99": 1.423,
+    "mean": 1.313,
+    "max": 1.423
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 1,
+    "PublicPayment:OK": 3708
+  },
+  "generator_worst_lag_s": 0.108,
+  "cpu_while_sending": {
+    "app0": 0.07,
+    "app1": 0.07,
+    "app2": 0.07,
+    "app3": 0.07,
+    "app4": 0.06,
+    "bank0": 0.14,
+    "bank1": 0.14,
+    "bank2": 0.14,
+    "bank3": 0.15,
+    "node0": 0.15,
+    "node1": 0.15,
+    "node2": 0.15,
+    "node3": 0.15,
+    "node4": 0.14,
+    "generator0": 0.12,
+    "generator1": 0.13,
+    "generator2": 0.13,
+    "generator3": 0.14
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  122.0/s  out  107.2/s  commit p50  0.91  final p50  0.91  p95  1.47
+  t=   5s  in  121.4/s  out  128.6/s  commit p50  0.85  final p50  0.85  p95  1.55
+  t=  10s  in  126.0/s  out   98.2/s  commit p50  0.96  final p50  0.96  p95  1.58
+  t=  15s  in  119.6/s  out  128.2/s  commit p50  0.92  final p50  0.92  p95  1.50
+  t=  20s  in  128.2/s  out  132.0/s  commit p50  0.95  final p50  0.95  p95  1.52
+  t=  25s  in  124.4/s  out  131.2/s  commit p50  0.88  final p50  0.88  p95  1.46
+  t=  30s  in    0.0/s  out   16.2/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r125-s1.csv / .json
+=== private rate=125 seed=1
+starting a fresh network ...
+sent 3708 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 3708,
+  "offered_per_s": 123.68,
+  "outcomes": {
+    "accepted": 3708
+  },
+  "throughput_per_s": 121.89,
+  "latency_commit_s": {
+    "p50": 1.064,
+    "p95": 1.81,
+    "p99": 2.051,
+    "mean": 1.071,
+    "max": 2.269
+  },
+  "latency_accept_s": {
+    "p50": 2.719,
+    "p95": 4.194,
+    "p99": 4.604,
+    "mean": 2.826,
+    "max": 4.899
+  },
+  "latency_http_s": {
+    "p50": 0.007,
+    "p95": 0.025,
+    "p99": 0.043,
+    "mean": 0.01,
+    "max": 0.076
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 313.0,
+    "p95": 398.0,
+    "p99": 402.0,
+    "mean": 296.64,
+    "max": 402.0
+  },
+  "block_interval_s": {
+    "p50": 1.327,
+    "p95": 1.388,
+    "p99": 1.407,
+    "mean": 1.322,
+    "max": 1.407
+  },
+  "tx_results": {
+    "PaymentAck:OK": 3708,
+    "PaymentCommit:OK": 3708,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.048,
+  "cpu_while_sending": {
+    "app0": 0.16,
+    "app1": 0.16,
+    "app2": 0.16,
+    "app3": 0.16,
+    "app4": 0.15,
+    "bank0": 0.57,
+    "bank1": 0.59,
+    "bank2": 0.56,
+    "bank3": 0.54,
+    "node0": 0.21,
+    "node1": 0.21,
+    "node2": 0.21,
+    "node3": 0.21,
+    "node4": 0.16,
+    "generator0": 0.08,
+    "generator1": 0.07,
+    "generator2": 0.08,
+    "generator3": 0.08
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  122.0/s  out   46.4/s  commit p50  0.96  final p50  2.49  p95  4.04
+  t=   5s  in  121.4/s  out  118.4/s  commit p50  1.02  final p50  2.58  p95  4.23
+  t=  10s  in  126.0/s  out  133.2/s  commit p50  1.16  final p50  2.94  p95  4.29
+  t=  15s  in  119.6/s  out  140.0/s  commit p50  1.06  final p50  2.47  p95  3.82
+  t=  20s  in  128.2/s  out  111.2/s  commit p50  1.07  final p50  2.83  p95  4.20
+  t=  25s  in  124.4/s  out  103.0/s  commit p50  1.08  final p50  3.22  p95  4.28
+  t=  30s  in    0.0/s  out   89.4/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r125-s1.csv / .json
+=== public rate=125 seed=2
+starting a fresh network ...
+sent 3836 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 3836,
+  "offered_per_s": 127.87,
+  "outcomes": {
+    "accepted": 3836
+  },
+  "throughput_per_s": 127.32,
+  "latency_commit_s": {
+    "p50": 0.934,
+    "p95": 1.52,
+    "p99": 1.605,
+    "mean": 0.933,
+    "max": 1.762
+  },
+  "latency_accept_s": {
+    "p50": 0.934,
+    "p95": 1.52,
+    "p99": 1.605,
+    "mean": 0.933,
+    "max": 1.762
+  },
+  "latency_http_s": {
+    "p50": 1.22,
+    "p95": 1.814,
+    "p99": 1.907,
+    "mean": 1.239,
+    "max": 2.035
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 162.0,
+    "p95": 189.0,
+    "p99": 205.0,
+    "mean": 159.833,
+    "max": 205.0
+  },
+  "block_interval_s": {
+    "p50": 1.305,
+    "p95": 1.366,
+    "p99": 1.44,
+    "mean": 1.31,
+    "max": 1.44
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 2,
+    "PublicPayment:OK": 3836
+  },
+  "generator_worst_lag_s": 0.082,
+  "cpu_while_sending": {
+    "app0": 0.09,
+    "app1": 0.09,
+    "app2": 0.08,
+    "app3": 0.09,
+    "app4": 0.08,
+    "bank0": 0.18,
+    "bank1": 0.18,
+    "bank2": 0.17,
+    "bank3": 0.17,
+    "node0": 0.19,
+    "node1": 0.19,
+    "node2": 0.19,
+    "node3": 0.19,
+    "node4": 0.17,
+    "generator0": 0.16,
+    "generator1": 0.16,
+    "generator2": 0.14,
+    "generator3": 0.15
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  121.6/s  out   82.4/s  commit p50  0.94  final p50  0.94  p95  1.55
+  t=   5s  in  126.0/s  out  132.0/s  commit p50  0.92  final p50  0.92  p95  1.46
+  t=  10s  in  125.4/s  out  129.4/s  commit p50  1.00  final p50  1.00  p95  1.56
+  t=  15s  in  120.6/s  out  130.4/s  commit p50  0.99  final p50  0.99  p95  1.51
+  t=  20s  in  136.2/s  out  138.2/s  commit p50  0.94  final p50  0.94  p95  1.52
+  t=  25s  in  137.2/s  out  146.8/s  commit p50  0.82  final p50  0.82  p95  1.49
+  t=  30s  in    0.2/s  out    8.0/s  commit p50  1.25  final p50  1.25  p95  1.25
+results in results/load-public-r125-s2.csv / .json
+=== private rate=125 seed=2
+starting a fresh network ...
+sent 3836 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 3836,
+  "offered_per_s": 127.87,
+  "outcomes": {
+    "accepted": 3836
+  },
+  "throughput_per_s": 121.12,
+  "latency_commit_s": {
+    "p50": 1.119,
+    "p95": 1.864,
+    "p99": 2.108,
+    "mean": 1.117,
+    "max": 2.997
+  },
+  "latency_accept_s": {
+    "p50": 3.082,
+    "p95": 4.418,
+    "p99": 5.047,
+    "mean": 3.115,
+    "max": 6.153
+  },
+  "latency_http_s": {
+    "p50": 0.008,
+    "p95": 0.027,
+    "p99": 0.044,
+    "mean": 0.011,
+    "max": 0.096
+  },
+  "blocks": 26,
+  "txs_per_block": {
+    "p50": 310.0,
+    "p95": 479.0,
+    "p99": 499.0,
+    "mean": 295.077,
+    "max": 499.0
+  },
+  "block_interval_s": {
+    "p50": 1.32,
+    "p95": 1.403,
+    "p99": 1.444,
+    "mean": 1.322,
+    "max": 1.444
+  },
+  "tx_results": {
+    "PaymentAck:OK": 3836,
+    "PaymentCommit:OK": 3836,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.038,
+  "cpu_while_sending": {
+    "app0": 0.17,
+    "app1": 0.17,
+    "app2": 0.17,
+    "app3": 0.17,
+    "app4": 0.16,
+    "bank0": 0.64,
+    "bank1": 0.61,
+    "bank2": 0.54,
+    "bank3": 0.6,
+    "node0": 0.23,
+    "node1": 0.22,
+    "node2": 0.21,
+    "node3": 0.22,
+    "node4": 0.17,
+    "generator0": 0.08,
+    "generator1": 0.08,
+    "generator2": 0.07,
+    "generator3": 0.08
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  121.6/s  out   44.4/s  commit p50  1.00  final p50  2.57  p95  4.22
+  t=   5s  in  126.0/s  out  112.2/s  commit p50  1.16  final p50  2.95  p95  4.36
+  t=  10s  in  125.4/s  out  136.4/s  commit p50  1.13  final p50  3.15  p95  4.31
+  t=  15s  in  120.6/s  out  141.4/s  commit p50  1.21  final p50  3.02  p95  4.25
+  t=  20s  in  136.4/s  out  128.0/s  commit p50  1.20  final p50  3.37  p95  4.49
+  t=  25s  in  137.2/s  out  105.8/s  commit p50  1.04  final p50  3.26  p95  5.08
+  t=  30s  in    0.0/s  out   99.0/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r125-s2.csv / .json
+=== public rate=125 seed=3
+starting a fresh network ...
+sent 3620 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 3620,
+  "offered_per_s": 120.68,
+  "outcomes": {
+    "accepted": 3620
+  },
+  "throughput_per_s": 119.84,
+  "latency_commit_s": {
+    "p50": 0.898,
+    "p95": 1.502,
+    "p99": 1.592,
+    "mean": 0.908,
+    "max": 1.69
+  },
+  "latency_accept_s": {
+    "p50": 0.898,
+    "p95": 1.502,
+    "p99": 1.592,
+    "mean": 0.908,
+    "max": 1.69
+  },
+  "latency_http_s": {
+    "p50": 1.191,
+    "p95": 1.784,
+    "p99": 1.894,
+    "mean": 1.199,
+    "max": 2.014
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 159.0,
+    "p95": 176.0,
+    "p99": 181.0,
+    "mean": 150.833,
+    "max": 181.0
+  },
+  "block_interval_s": {
+    "p50": 1.305,
+    "p95": 1.362,
+    "p99": 1.392,
+    "mean": 1.312,
+    "max": 1.392
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 1,
+    "PublicPayment:OK": 3620
+  },
+  "generator_worst_lag_s": 0.072,
+  "cpu_while_sending": {
+    "app0": 0.08,
+    "app1": 0.08,
+    "app2": 0.07,
+    "app3": 0.08,
+    "app4": 0.07,
+    "bank0": 0.16,
+    "bank1": 0.16,
+    "bank2": 0.16,
+    "bank3": 0.16,
+    "node0": 0.18,
+    "node1": 0.18,
+    "node2": 0.18,
+    "node3": 0.18,
+    "node4": 0.16,
+    "generator0": 0.13,
+    "generator1": 0.13,
+    "generator2": 0.13,
+    "generator3": 0.14
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  115.8/s  out   97.2/s  commit p50  0.91  final p50  0.91  p95  1.47
+  t=   5s  in  126.2/s  out  130.0/s  commit p50  0.93  final p50  0.93  p95  1.54
+  t=  10s  in  118.6/s  out  125.8/s  commit p50  0.87  final p50  0.87  p95  1.55
+  t=  15s  in  118.4/s  out   93.2/s  commit p50  0.87  final p50  0.87  p95  1.48
+  t=  20s  in  124.0/s  out  132.2/s  commit p50  0.93  final p50  0.93  p95  1.49
+  t=  25s  in  121.0/s  out  128.6/s  commit p50  0.89  final p50  0.89  p95  1.49
+  t=  30s  in    0.0/s  out   17.0/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r125-s3.csv / .json
+=== private rate=125 seed=3
+starting a fresh network ...
+sent 3620 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 3620,
+  "offered_per_s": 120.68,
+  "outcomes": {
+    "accepted": 3620
+  },
+  "throughput_per_s": 119.1,
+  "latency_commit_s": {
+    "p50": 1.066,
+    "p95": 1.764,
+    "p99": 2.04,
+    "mean": 1.056,
+    "max": 2.265
+  },
+  "latency_accept_s": {
+    "p50": 2.76,
+    "p95": 4.274,
+    "p99": 4.574,
+    "mean": 2.886,
+    "max": 4.919
+  },
+  "latency_http_s": {
+    "p50": 0.007,
+    "p95": 0.026,
+    "p99": 0.042,
+    "mean": 0.01,
+    "max": 0.103
+  },
+  "blocks": 25,
+  "txs_per_block": {
+    "p50": 306.0,
+    "p95": 463.0,
+    "p99": 469.0,
+    "mean": 289.6,
+    "max": 469.0
+  },
+  "block_interval_s": {
+    "p50": 1.315,
+    "p95": 1.422,
+    "p99": 1.437,
+    "mean": 1.323,
+    "max": 1.437
+  },
+  "tx_results": {
+    "PaymentAck:OK": 3620,
+    "PaymentCommit:OK": 3620,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.051,
+  "cpu_while_sending": {
+    "app0": 0.17,
+    "app1": 0.16,
+    "app2": 0.17,
+    "app3": 0.16,
+    "app4": 0.14,
+    "bank0": 0.59,
+    "bank1": 0.56,
+    "bank2": 0.56,
+    "bank3": 0.58,
+    "node0": 0.22,
+    "node1": 0.22,
+    "node2": 0.22,
+    "node3": 0.22,
+    "node4": 0.17,
+    "generator0": 0.08,
+    "generator1": 0.08,
+    "generator2": 0.08,
+    "generator3": 0.08
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  115.8/s  out   47.2/s  commit p50  0.98  final p50  2.37  p95  3.91
+  t=   5s  in  126.2/s  out  106.2/s  commit p50  1.11  final p50  3.31  p95  4.32
+  t=  10s  in  118.6/s  out  126.8/s  commit p50  1.18  final p50  2.98  p95  4.36
+  t=  15s  in  118.4/s  out  135.0/s  commit p50  1.08  final p50  2.74  p95  4.11
+  t=  20s  in  124.0/s  out  131.8/s  commit p50  0.99  final p50  2.60  p95  4.20
+  t=  25s  in  121.0/s  out  104.2/s  commit p50  1.05  final p50  2.81  p95  4.36
+  t=  30s  in    0.0/s  out   72.8/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r125-s3.csv / .json
+=== public rate=150 seed=1
+starting a fresh network ...
+sent 4444 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 4444,
+  "offered_per_s": 148.17,
+  "outcomes": {
+    "accepted": 4444
+  },
+  "throughput_per_s": 144.96,
+  "latency_commit_s": {
+    "p50": 0.89,
+    "p95": 1.537,
+    "p99": 1.621,
+    "mean": 0.918,
+    "max": 1.737
+  },
+  "latency_accept_s": {
+    "p50": 0.89,
+    "p95": 1.537,
+    "p99": 1.621,
+    "mean": 0.918,
+    "max": 1.737
+  },
+  "latency_http_s": {
+    "p50": 1.191,
+    "p95": 1.82,
+    "p99": 1.931,
+    "mean": 1.229,
+    "max": 2.125
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 192.0,
+    "p95": 227.0,
+    "p99": 239.0,
+    "mean": 185.167,
+    "max": 239.0
+  },
+  "block_interval_s": {
+    "p50": 1.332,
+    "p95": 1.409,
+    "p99": 1.412,
+    "mean": 1.33,
+    "max": 1.412
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 2,
+    "PublicPayment:OK": 4444
+  },
+  "generator_worst_lag_s": 0.134,
+  "cpu_while_sending": {
+    "app0": 0.09,
+    "app1": 0.09,
+    "app2": 0.09,
+    "app3": 0.09,
+    "app4": 0.09,
+    "bank0": 0.18,
+    "bank1": 0.18,
+    "bank2": 0.18,
+    "bank3": 0.18,
+    "node0": 0.17,
+    "node1": 0.17,
+    "node2": 0.17,
+    "node3": 0.17,
+    "node4": 0.15,
+    "generator0": 0.18,
+    "generator1": 0.22,
+    "generator2": 0.2,
+    "generator3": 0.24
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  144.4/s  out  132.8/s  commit p50  0.83  final p50  0.83  p95  1.48
+  t=   5s  in  150.0/s  out  114.4/s  commit p50  0.85  final p50  0.85  p95  1.50
+  t=  10s  in  145.4/s  out  157.4/s  commit p50  0.87  final p50  0.87  p95  1.55
+  t=  15s  in  150.4/s  out  161.0/s  commit p50  0.96  final p50  0.96  p95  1.57
+  t=  20s  in  151.6/s  out  161.8/s  commit p50  0.92  final p50  0.92  p95  1.55
+  t=  25s  in  147.0/s  out  116.0/s  commit p50  0.87  final p50  0.87  p95  1.54
+  t=  30s  in    0.0/s  out   45.4/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r150-s1.csv / .json
+=== private rate=150 seed=1
+starting a fresh network ...
+sent 4444 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 4444,
+  "offered_per_s": 148.16,
+  "outcomes": {
+    "accepted": 4444
+  },
+  "throughput_per_s": 135.2,
+  "latency_commit_s": {
+    "p50": 1.309,
+    "p95": 2.757,
+    "p99": 3.428,
+    "mean": 1.4,
+    "max": 3.921
+  },
+  "latency_accept_s": {
+    "p50": 3.853,
+    "p95": 5.783,
+    "p99": 6.7,
+    "mean": 3.864,
+    "max": 8.521
+  },
+  "latency_http_s": {
+    "p50": 0.009,
+    "p95": 0.031,
+    "p99": 0.052,
+    "mean": 0.012,
+    "max": 0.111
+  },
+  "blocks": 27,
+  "txs_per_block": {
+    "p50": 349.0,
+    "p95": 500.0,
+    "p99": 573.0,
+    "mean": 329.185,
+    "max": 573.0
+  },
+  "block_interval_s": {
+    "p50": 1.315,
+    "p95": 1.384,
+    "p99": 1.387,
+    "mean": 1.316,
+    "max": 1.387
+  },
+  "tx_results": {
+    "PaymentAck:OK": 4444,
+    "PaymentCommit:OK": 4444,
+    "PostAuditRoot:OK": 1
+  },
+  "generator_worst_lag_s": 0.05,
+  "cpu_while_sending": {
+    "app0": 0.2,
+    "app1": 0.2,
+    "app2": 0.2,
+    "app3": 0.2,
+    "app4": 0.18,
+    "bank0": 0.66,
+    "bank1": 0.7,
+    "bank2": 0.72,
+    "bank3": 0.66,
+    "node0": 0.23,
+    "node1": 0.23,
+    "node2": 0.23,
+    "node3": 0.23,
+    "node4": 0.17,
+    "generator0": 0.09,
+    "generator1": 0.09,
+    "generator2": 0.09,
+    "generator3": 0.09
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  144.8/s  out   57.8/s  commit p50  1.12  final p50  3.28  p95  4.28
+  t=   5s  in  149.6/s  out  155.0/s  commit p50  1.20  final p50  3.17  p95  4.30
+  t=  10s  in  145.4/s  out  135.0/s  commit p50  1.21  final p50  3.55  p95  5.18
+  t=  15s  in  150.6/s  out   98.6/s  commit p50  1.37  final p50  4.13  p95  6.18
+  t=  20s  in  152.0/s  out  150.2/s  commit p50  1.50  final p50  4.66  p95  6.51
+  t=  25s  in  146.4/s  out  138.8/s  commit p50  1.67  final p50  4.43  p95  5.84
+  t=  30s  in    0.0/s  out  153.4/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r150-s1.csv / .json
+=== public rate=150 seed=2
+starting a fresh network ...
+sent 4595 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 4595,
+  "offered_per_s": 153.2,
+  "outcomes": {
+    "accepted": 4595
+  },
+  "throughput_per_s": 150.11,
+  "latency_commit_s": {
+    "p50": 0.924,
+    "p95": 1.545,
+    "p99": 1.64,
+    "mean": 0.938,
+    "max": 1.78
+  },
+  "latency_accept_s": {
+    "p50": 0.924,
+    "p95": 1.545,
+    "p99": 1.64,
+    "mean": 0.938,
+    "max": 1.78
+  },
+  "latency_http_s": {
+    "p50": 1.238,
+    "p95": 1.83,
+    "p99": 1.945,
+    "mean": 1.253,
+    "max": 2.127
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 198.0,
+    "p95": 231.0,
+    "p99": 239.0,
+    "mean": 191.458,
+    "max": 239.0
+  },
+  "block_interval_s": {
+    "p50": 1.304,
+    "p95": 1.433,
+    "p99": 1.437,
+    "mean": 1.329,
+    "max": 1.437
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 1,
+    "PublicPayment:OK": 4595
+  },
+  "generator_worst_lag_s": 0.19,
+  "cpu_while_sending": {
+    "app0": 0.09,
+    "app1": 0.09,
+    "app2": 0.09,
+    "app3": 0.09,
+    "app4": 0.09,
+    "bank0": 0.19,
+    "bank1": 0.19,
+    "bank2": 0.18,
+    "bank3": 0.18,
+    "node0": 0.18,
+    "node1": 0.18,
+    "node2": 0.18,
+    "node3": 0.18,
+    "node4": 0.15,
+    "generator0": 0.23,
+    "generator1": 0.25,
+    "generator2": 0.2,
+    "generator3": 0.21
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  146.2/s  out  132.0/s  commit p50  0.91  final p50  0.91  p95  1.53
+  t=   5s  in  150.0/s  out  157.6/s  commit p50  0.91  final p50  0.91  p95  1.53
+  t=  10s  in  147.4/s  out  117.4/s  commit p50  0.93  final p50  0.93  p95  1.53
+  t=  15s  in  156.0/s  out  161.0/s  commit p50  0.95  final p50  0.95  p95  1.52
+  t=  20s  in  167.2/s  out  176.4/s  commit p50  0.95  final p50  0.95  p95  1.56
+  t=  25s  in  152.2/s  out  129.2/s  commit p50  0.88  final p50  0.88  p95  1.58
+  t=  30s  in    0.0/s  out   45.4/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r150-s2.csv / .json
+=== private rate=150 seed=2
+starting a fresh network ...
+sent 4595 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 4595,
+  "offered_per_s": 153.19,
+  "outcomes": {
+    "accepted": 4595
+  },
+  "throughput_per_s": 140.0,
+  "latency_commit_s": {
+    "p50": 1.489,
+    "p95": 4.841,
+    "p99": 6.059,
+    "mean": 1.86,
+    "max": 7.116
+  },
+  "latency_accept_s": {
+    "p50": 4.321,
+    "p95": 8.32,
+    "p99": 9.449,
+    "mean": 4.735,
+    "max": 11.393
+  },
+  "latency_http_s": {
+    "p50": 0.01,
+    "p95": 0.036,
+    "p99": 0.063,
+    "mean": 0.014,
+    "max": 0.106
+  },
+  "blocks": 27,
+  "txs_per_block": {
+    "p50": 337.0,
+    "p95": 521.0,
+    "p99": 575.0,
+    "mean": 340.37,
+    "max": 575.0
+  },
+  "block_interval_s": {
+    "p50": 1.31,
+    "p95": 1.399,
+    "p99": 1.469,
+    "mean": 1.315,
+    "max": 1.469
+  },
+  "tx_results": {
+    "PaymentAck:OK": 4595,
+    "PaymentCommit:OK": 4595,
+    "PostAuditRoot:OK": 2
+  },
+  "generator_worst_lag_s": 0.047,
+  "cpu_while_sending": {
+    "app0": 0.2,
+    "app1": 0.2,
+    "app2": 0.2,
+    "app3": 0.2,
+    "app4": 0.18,
+    "bank0": 0.73,
+    "bank1": 0.7,
+    "bank2": 0.71,
+    "bank3": 0.7,
+    "node0": 0.24,
+    "node1": 0.23,
+    "node2": 0.23,
+    "node3": 0.23,
+    "node4": 0.17,
+    "generator0": 0.1,
+    "generator1": 0.1,
+    "generator2": 0.1,
+    "generator3": 0.1
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  147.2/s  out   51.0/s  commit p50  1.00  final p50  2.84  p95  4.24
+  t=   5s  in  149.0/s  out  125.4/s  commit p50  1.36  final p50  3.79  p95  5.70
+  t=  10s  in  147.4/s  out  138.8/s  commit p50  1.41  final p50  4.33  p95  6.06
+  t=  15s  in  156.0/s  out  142.8/s  commit p50  1.48  final p50  4.53  p95  8.21
+  t=  20s  in  167.8/s  out  146.2/s  commit p50  1.69  final p50  6.06  p95  9.37
+  t=  25s  in  151.6/s  out  105.0/s  commit p50  2.44  final p50  5.83  p95  8.60
+  t=  30s  in    0.0/s  out  167.6/s  commit p50  0.00  final p50  0.00  p95  0.00
+  t=  35s  in    0.0/s  out   42.2/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r150-s2.csv / .json
+=== public rate=150 seed=3
+starting a fresh network ...
+sent 4365 public payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 4365,
+  "offered_per_s": 145.59,
+  "outcomes": {
+    "accepted": 4365
+  },
+  "throughput_per_s": 143.91,
+  "latency_commit_s": {
+    "p50": 0.92,
+    "p95": 1.53,
+    "p99": 1.628,
+    "mean": 0.925,
+    "max": 1.755
+  },
+  "latency_accept_s": {
+    "p50": 0.92,
+    "p95": 1.53,
+    "p99": 1.628,
+    "mean": 0.925,
+    "max": 1.755
+  },
+  "latency_http_s": {
+    "p50": 1.252,
+    "p95": 1.843,
+    "p99": 1.964,
+    "mean": 1.26,
+    "max": 2.083
+  },
+  "blocks": 24,
+  "txs_per_block": {
+    "p50": 187.0,
+    "p95": 214.0,
+    "p99": 218.0,
+    "mean": 181.875,
+    "max": 218.0
+  },
+  "block_interval_s": {
+    "p50": 1.314,
+    "p95": 1.424,
+    "p99": 1.461,
+    "mean": 1.324,
+    "max": 1.461
+  },
+  "tx_results": {
+    "PostAuditRoot:OK": 1,
+    "PublicPayment:OK": 4365
+  },
+  "generator_worst_lag_s": 0.116,
+  "cpu_while_sending": {
+    "app0": 0.11,
+    "app1": 0.11,
+    "app2": 0.11,
+    "app3": 0.11,
+    "app4": 0.11,
+    "bank0": 0.22,
+    "bank1": 0.22,
+    "bank2": 0.22,
+    "bank3": 0.23,
+    "node0": 0.22,
+    "node1": 0.22,
+    "node2": 0.22,
+    "node3": 0.22,
+    "node4": 0.2,
+    "generator0": 0.2,
+    "generator1": 0.22,
+    "generator2": 0.21,
+    "generator3": 0.24
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  140.0/s  out  125.0/s  commit p50  0.95  final p50  0.95  p95  1.55
+  t=   5s  in  150.6/s  out  155.6/s  commit p50  0.85  final p50  0.85  p95  1.45
+  t=  10s  in  142.8/s  out  109.0/s  commit p50  0.83  final p50  0.83  p95  1.47
+  t=  15s  in  145.0/s  out  149.8/s  commit p50  0.95  final p50  0.95  p95  1.57
+  t=  20s  in  145.6/s  out  162.6/s  commit p50  1.00  final p50  1.00  p95  1.58
+  t=  25s  in  149.0/s  out  155.6/s  commit p50  0.92  final p50  0.92  p95  1.53
+  t=  30s  in    0.0/s  out   15.4/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-public-r150-s3.csv / .json
+=== private rate=150 seed=3
+starting a fresh network ...
+sent 4365 private payments in 30.0 s; waiting for them to finish
+{
+  "valid": true,
+  "sent": 4365,
+  "offered_per_s": 145.57,
+  "outcomes": {
+    "accepted": 4365
+  },
+  "throughput_per_s": 138.11,
+  "latency_commit_s": {
+    "p50": 1.275,
+    "p95": 2.27,
+    "p99": 2.746,
+    "mean": 1.303,
+    "max": 3.249
+  },
+  "latency_accept_s": {
+    "p50": 3.621,
+    "p95": 5.218,
+    "p99": 6.13,
+    "mean": 3.592,
+    "max": 6.765
+  },
+  "latency_http_s": {
+    "p50": 0.009,
+    "p95": 0.031,
+    "p99": 0.054,
+    "mean": 0.012,
+    "max": 0.113
+  },
+  "blocks": 26,
+  "txs_per_block": {
+    "p50": 345.0,
+    "p95": 588.0,
+    "p99": 591.0,
+    "mean": 335.769,
+    "max": 591.0
+  },
+  "block_interval_s": {
+    "p50": 1.31,
+    "p95": 1.382,
+    "p99": 1.383,
+    "mean": 1.315,
+    "max": 1.383
+  },
+  "tx_results": {
+    "PaymentAck:OK": 4365,
+    "PaymentCommit:OK": 4365,
+    "PostAuditRoot:OK": 1
+  },
+  "generator_worst_lag_s": 0.056,
+  "cpu_while_sending": {
+    "app0": 0.2,
+    "app1": 0.2,
+    "app2": 0.2,
+    "app3": 0.2,
+    "app4": 0.19,
+    "bank0": 0.69,
+    "bank1": 0.65,
+    "bank2": 0.66,
+    "bank3": 0.69,
+    "node0": 0.24,
+    "node1": 0.24,
+    "node2": 0.24,
+    "node3": 0.24,
+    "node4": 0.17,
+    "generator0": 0.09,
+    "generator1": 0.09,
+    "generator2": 0.09,
+    "generator3": 0.09
+  },
+  "cores": 12,
+  "money": {
+    "expected": 20000000000000,
+    "balances": 20000000000000,
+    "in_flight": 0,
+    "difference": 0,
+    "negative_accounts": 0
+  }
+}
+timeline (by submission window):
+  t=   0s  in  140.0/s  out   54.6/s  commit p50  1.06  final p50  2.79  p95  4.40
+  t=   5s  in  150.8/s  out  164.6/s  commit p50  1.27  final p50  3.73  p95  5.83
+  t=  10s  in  142.6/s  out  101.6/s  commit p50  1.42  final p50  3.67  p95  5.54
+  t=  15s  in  145.0/s  out  142.4/s  commit p50  1.29  final p50  3.74  p95  5.44
+  t=  20s  in  145.6/s  out  154.8/s  commit p50  1.30  final p50  3.70  p95  4.74
+  t=  25s  in  149.0/s  out  147.2/s  commit p50  1.38  final p50  3.64  p95  4.61
+  t=  30s  in    0.0/s  out  107.8/s  commit p50  0.00  final p50  0.00  p95  0.00
+results in results/load-private-r150-s3.csv / .json

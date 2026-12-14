@@ -29,7 +29,7 @@ from dswift.bank.node import ChainError, NodeClient
 from dswift.bank.payments import NotYetCommitted, PaymentEngine, PaymentError
 from dswift.bank.store import Account, Store, StoredPayment
 from dswift.bank.watcher import follow_chain
-from dswift.core import keys
+from dswift.core import keys, pacs008
 from dswift.core.crypto import DecryptionError
 from dswift.core.directory import load_directory
 from dswift.core.keys import BankKeys
@@ -92,6 +92,12 @@ class PaymentView(BaseModel):
     account: str
     amount: int
     status: str
+    # From the pacs.008 message (this bank has it: it sent it, or received and decrypted it):
+    debtor_name: str
+    debtor_account: str
+    creditor_name: str
+    creditor_account: str
+    remittance_info: str
 
 
 class CosignView(BaseModel):
@@ -118,9 +124,13 @@ def _account_view(account: Account) -> AccountView:
 
 
 def _payment_view(p: StoredPayment) -> PaymentView:
-    """Stored payment -> its JSON shape (ID as UETR text)."""
+    """Stored payment -> its JSON shape (ID as UETR text), with the names and message from its pacs.008."""
+    ct = pacs008.parse(p.payload)
     return PaymentView(payment_id=uetr_str(p.payment_id), direction=p.direction.value, counterparty=p.counterparty,
-                       account=p.local_account, amount=p.amount, status=p.status.value)
+                       account=p.local_account, amount=p.amount, status=p.status.value,
+                       debtor_name=ct.debtor_name, debtor_account=ct.debtor_account,
+                       creditor_name=ct.creditor_name, creditor_account=ct.creditor_account,
+                       remittance_info=ct.remittance_info)
 
 
 # Domain errors -> HTTP status, most specific first. Registered as exception handlers, so the

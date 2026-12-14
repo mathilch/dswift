@@ -14,7 +14,6 @@ import secrets
 from nacl.bindings import (
     crypto_core_ed25519_add,
     crypto_core_ed25519_is_valid_point,
-    crypto_core_ed25519_sub,
     crypto_scalarmult_ed25519_base_noclamp,
     crypto_scalarmult_ed25519_noclamp,
 )
@@ -32,11 +31,6 @@ class InvalidPoint(Exception):
 def random_scalar() -> int:
     """A uniformly random non-zero scalar."""
     return secrets.randbelow(L - 1) + 1
-
-
-def hash_to_scalar(*parts: bytes) -> int:
-    """SHA-512 of the parts, reduced mod L (64 bytes in, so the result is uniform)."""
-    return int.from_bytes(hashlib.sha512(b"".join(parts)).digest(), "little") % L
 
 
 def scalar_bytes(s: int) -> bytes:
@@ -73,15 +67,6 @@ def add(p: bytes, q: bytes) -> bytes:
     return crypto_core_ed25519_add(p, q)
 
 
-def sub(p: bytes, q: bytes) -> bytes:
-    """p - q."""
-    if q == IDENTITY:
-        return p
-    if p == q:
-        return IDENTITY
-    return crypto_core_ed25519_sub(p, q)
-
-
 def mul(s: int, p: bytes) -> bytes:
     """s * p. libsodium refuses a zero scalar or the identity, so those are handled here."""
     s %= L
@@ -108,5 +93,4 @@ def _hash_to_point(tag: bytes) -> bytes:
     raise RuntimeError("hash to point failed")  # practically impossible
 
 
-G = mul_base(1)
 H = _hash_to_point(b"dswift/pedersen/H/v1")

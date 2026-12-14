@@ -1,0 +1,41 @@
+\section{Introduction}\label{sec:introduction}
+
+Cross-border payments between banks depend on SWIFT, a cooperative incorporated in Belgium that connects about 11{,}800 institutions in more than 200 countries and territories. In 2024 it carried an average of 53.3~million FIN messages per day, 44.8\,\% of them in the payments market~\cite{nbb2025fmi}. SWIFT moves messages, not money: in its own words it has ``no involvement in or control over the underlying financial transactions''~\cite{swift2012iran}. The money moves through accounts that banks hold with each other or in settlement systems, and every bank keeps its own books from the messages it sends and receives, then reconciles them against its counterparties' statements.
+
+Two properties of this arrangement motivate this project. First, there is no shared record. The same payment exists separately in the books of every bank it passes through, and agreement between those books is established after the fact. Second, the network has a single operator, and that operator is bound by the law of one jurisdiction. In 2012 SWIFT disconnected EU-sanctioned Iranian banks after an EU Council decision~\cite{swift2012iran}, and in 2022 Council Regulation (EU) 2022/345 prohibited the provision of financial messaging services to seven Russian banks~\cite{eu2022regulation345}. Whatever one thinks of these decisions, they show that access to the network depends on the policy of the jurisdiction its operator sits in. Central banks have explored alternatives: Project mBridge, a shared platform built by the BIS Innovation Hub with the central banks of China, Hong Kong, Thailand and the United Arab Emirates, and joined by Saudi Arabia in 2024, reached minimum viable product stage in mid-2024, after which the BIS handed the project over to its partners~\cite{bis2024mbridge}.
+
+A ledger run jointly by the banks themselves addresses both properties, but raises two problems of its own. A blockchain gives every participant the same record, and it also shows every participant every entry; banks cannot reveal their customers' payments to their competitors. And because customer accounts stay in each bank's own books, customers still have to trust that their bank counts their money in what it owes. The collapse of the FTX exchange in 2022 (\cref{sec:background}) shows what happens when such books cannot be checked from outside.
+
+\subsection{Problem and research questions}
+
+The problem this project addresses is:
+
+\begin{quote}
+\emph{Banks that do not trust each other need one shared record of who owes whom, with no single operator in charge, and without showing each other their customers' payments.}
+\end{quote}
+
+\noindent It is broken down into four research questions:
+
+\begin{description}[leftmargin=1.2cm,style=nextline]
+  \item[RQ1] Can a group of banks maintain one settlement record among themselves, where every bank validates every change and no single bank can halt, censor or rewrite it, as long as at most one in four misbehaves?
+  \item[RQ2] Can payment details stay between the two banks involved while the shared record still enforces each payment's life cycle, and what does this privacy cost in latency, bytes on the chain and CPU compared with public payments?
+  \item[RQ3] Can a customer verify that their balance is counted in the total liabilities their bank publishes on the shared record, without learning anything about other customers' balances?
+  \item[RQ4] How does such a system behave when banks crash or go offline, and how much load can it carry?
+\end{description}
+
+\subsection{Objectives and contributions}
+
+The objective was to build a working system rather than a paper design, and to measure it. The contributions are:
+
+\begin{itemize}
+  \item \textbf{A design}, dswift, for a permissioned blockchain run by the banks themselves: one Byzantine fault tolerant validator per bank on CometBFT, a replicated application that enforces each payment's life cycle while storing only a salted hash of its details, encrypted ISO~20022 pacs.008 messages~\cite{iso20022pacs} sent directly between the two banks involved, and co-signed net settlement between banks.
+  \item \textbf{Customer-verifiable liabilities} built into the same network: each bank periodically commits to all its customer balances in a Merkle sum tree of Pedersen commitments~\cite{pedersen1991commitment}, opens only the root's total on the chain, and serves each customer an inclusion proof that the customer checks against the chain.
+  \item \textbf{An implementation} in about 4{,}900 lines of typed Python with 102 tests, together with tooling to run a local network, inject faults, generate load, and demonstrate the system through a web wallet.
+  \item \textbf{An evaluation} with five fault scenarios and a load sweep of 30 runs, and a critical assessment of what the design does not guarantee.
+\end{itemize}
+
+\subsection{Scope}
+
+The system is a permissioned network of four banks with fixed membership. It covers private payments, settlement between banks and proof of liabilities. Out of scope are proof of assets (and therefore solvency), what backs the settlement balances on the chain, governance of membership, regulatory access to payment details, legal finality, and Byzantine behaviour beyond crashes in the experiments. The evaluation ran on a single laptop; \cref{sec:discussion} discusses what this does and does not show about a geographically distributed deployment.
+
+\Cref{sec:background} introduces the background and related work, \cref{sec:methodology} the design choices and evaluation method, \cref{sec:work} the implementation, and \cref{sec:results} the results. \Cref{sec:discussion} discusses them critically and \cref{sec:conclusions} concludes.
